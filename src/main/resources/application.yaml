@@ -1,3 +1,38 @@
 spring:
   application:
-    name: 7th-mini-project-1-6g
+    name: workspace-hub
+  config:
+    import: optional:file:.env[.properties]
+  profiles:
+    default: lite
+  threads:
+    virtual:
+      enabled: true
+  ai:
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY:ci-placeholder-key}
+        chat:
+          options:
+            model: gemini-3.5-flash-lite
+            temperature: 0.2
+        embedding:
+          api-key: ${GEMINI_API_KEY:ci-placeholder-key}
+          text:
+            options:
+              model: gemini-embedding-001
+              dimensions: 768
+
+app:
+  ai:
+    eval-mode: v1 # baseline | v1 | v2
+    policy-path: file:operating-policy.md
+    max-concurrent-requests: 20
+    chat-timeout-seconds: 15
+    vector-store:
+      type: simple # simple | pgvector
+      simple-file: .ai-cache/simple-vector-store.json
+
+logging:
+  level:
+    mini_project_group6.office_space_reservation.ai: INFO
