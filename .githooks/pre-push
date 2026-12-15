@@ -3,8 +3,8 @@ hooks=$(dirname "$0")
 needs_build=false
 
 while read -r _ local_sha remote_ref _; do
-	if [ "$remote_ref" = "refs/heads/main" ]; then
-		echo "[차단] main에는 직접 푸시할 수 없습니다. PR을 이용해 주세요." >&2
+	if "$hooks/is-protected-branch" "${remote_ref#refs/heads/}"; then
+		echo "[차단] ${remote_ref#refs/heads/} 브랜치에는 직접 푸시할 수 없습니다. PR을 이용해 주세요." >&2
 		exit 1
 	fi
 	case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
