@@ -3,7 +3,7 @@ name: Branch Guard
 # 비공개 + Free 저장소는 보호 브랜치 직접 푸시를 막을 수 없어서, 올라온 뒤에 감지한다.
 on:
   push:
-    branches: [main, dev, dev-backend] # .githooks/is-protected-branch와 같게 유지한다.
+    branches: [main, dev, dev-backend, dev-ai] # .githooks/is-protected-branch와 같게 유지한다.
 
 permissions:
   contents: read
