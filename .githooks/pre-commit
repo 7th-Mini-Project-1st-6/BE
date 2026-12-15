@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ "$(git symbolic-ref --short -q HEAD)" = "main" ]; then
+	echo "[차단] main에는 직접 커밋할 수 없습니다." >&2
+	echo "  브랜치 생성: git switch -c feat/12-login" >&2
+	exit 1
+fi

@@ -1,0 +1,25 @@
+name: PR Convention
+
+on:
+  pull_request:
+    # 제목만 고쳤을 때도 다시 검사한다.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  convention:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: 브랜치명 검사
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: .githooks/check-branch-name "$BRANCH"
+      - name: PR 제목 검사
+        if: always()
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: .githooks/check-title "$TITLE"

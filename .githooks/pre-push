@@ -1,0 +1,23 @@
+#!/bin/sh
+hooks=$(dirname "$0")
+needs_build=false
+
+while read -r _ local_sha remote_ref _; do
+	if [ "$remote_ref" = "refs/heads/main" ]; then
+		echo "[차단] main에는 직접 푸시할 수 없습니다. PR을 이용해 주세요." >&2
+		exit 1
+	fi
+	case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
+	# 브랜치 삭제(해시가 모두 0)는 검사하지 않는다.
+	case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+	"$hooks/check-branch-name" "${remote_ref#refs/heads/}" || exit 1
+	needs_build=true
+done
+
+if [ "$needs_build" = true ]; then
+	echo "[검사] 푸시 전 빌드를 실행합니다."
+	if ! ./gradlew build --console=plain </dev/null; then
+		echo "[차단] 빌드에 실패했습니다. 포맷 오류라면 ./gradlew spotlessApply 후 다시 커밋해 주세요." >&2
+		exit 1
+	fi
+fi
