@@ -1,5 +1,7 @@
 #!/bin/sh
 # 사용법: check-branch-name <브랜치명>
+# dev -> main 같은 PR을 위해 보호 브랜치명은 통과시킨다. 직접 푸시는 pre-push가 먼저 막는다.
+"$(dirname "$0")/is-protected-branch" "$1" && exit 0
 if ! printf '%s\n' "$1" | grep -Eq '^(feat|fix|refactor|docs|test|chore|hotfix)/[a-z0-9]+(-[a-z0-9]+)*$'; then
 	echo "[차단] 브랜치명이 규칙에 맞지 않습니다: $1" >&2
 	echo "  형식: 타입/이슈번호-설명 (소문자, 숫자, 하이픈)" >&2

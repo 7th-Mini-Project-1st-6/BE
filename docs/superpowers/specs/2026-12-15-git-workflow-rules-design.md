@@ -14,9 +14,9 @@
 - 타입: `feat|fix|refactor|docs|test|chore|hotfix`
 - 브랜치명: `feat/12-login` 또는 `feat/login`
 - 커밋 메시지와 PR 제목: `feat: 설명` 또는 `feat(범위): 설명`
-- `main` 직접 커밋과 푸시 금지
+- `main`, `dev`, `dev-backend` 직접 커밋과 푸시 금지
 - 푸시와 PR마다 Spotless 검사를 포함한 `./gradlew build`
-- `main`에 푸시된 커밋이 GitHub PR 머지로 생긴 것이 아니면 CI 실패로 표시
+- 위 브랜치에 푸시된 커밋이 GitHub PR 머지로 생긴 것이 아니면 CI 실패로 표시
 - 규칙은 `.githooks/check-*`에만 정의하고 hook과 CI가 함께 쓴다.
 
 ## 하지 않는 것

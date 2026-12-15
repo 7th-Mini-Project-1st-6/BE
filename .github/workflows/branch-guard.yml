@@ -1,9 +1,9 @@
-name: Main Guard
+name: Branch Guard
 
-# 비공개 + Free 저장소는 main 직접 푸시를 막을 수 없어서, 올라온 뒤에 감지한다.
+# 비공개 + Free 저장소는 보호 브랜치 직접 푸시를 막을 수 없어서, 올라온 뒤에 감지한다.
 on:
   push:
-    branches: [main]
+    branches: [main, dev, dev-backend] # .githooks/is-protected-branch와 같게 유지한다.
 
 permissions:
   contents: read
@@ -21,6 +21,7 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
           ACTOR: ${{ github.actor }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           # GitHub에서 Squash/Merge한 커밋은 committer가 web-flow이다.
           committer=$(gh api "repos/$REPO/commits/$SHA" --jq '.committer.login // ""')
@@ -28,13 +29,13 @@ jobs:
           # 머지 직후에는 PR 연결 정보가 늦게 반영될 수 있어 다시 시도한다.
           prs=0
           for attempt in 1 2 3 4 5; do
-            prs=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | length')
+            prs=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == env.BRANCH)] | length')
             [ "$prs" -gt 0 ] && break
             [ "$attempt" -lt 5 ] && sleep 5
           done
 
           if [ "$committer" != "web-flow" ] || [ "$prs" -eq 0 ]; then
-            echo "::error::$ACTOR 님의 푸시($SHA)는 GitHub PR로 머지되지 않았습니다. main 변경은 PR에서 Squash and merge로만 해주세요."
+            echo "::error::$ACTOR 님의 푸시($SHA)는 GitHub PR로 머지되지 않았습니다. $BRANCH 변경은 GitHub PR 머지로만 해주세요."
             exit 1
           fi
           echo "GitHub PR로 머지된 커밋입니다."

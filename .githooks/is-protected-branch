@@ -1,0 +1,7 @@
+#!/bin/sh
+# 사용법: is-protected-branch <브랜치명>
+# 직접 커밋과 푸시를 막고 PR로만 변경하는 브랜치 목록
+case "$1" in
+	main | dev | dev-backend) exit 0 ;;
+	*) exit 1 ;;
+esac
