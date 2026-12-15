@@ -2,6 +2,7 @@ plugins {
 	id 'java'
 	id 'org.springframework.boot' version '4.2.0'
 	id 'io.spring.dependency-management' version '1.1.7'
+	id 'com.diffplug.spotless' version '8.12.0'
 }
 
 group = '7th-mini-project-1-6g'
@@ -49,6 +50,37 @@ dependencyManagement {
 	}
 }
 
+spotless {
+	java {
+		googleJavaFormat().aosp()
+		removeUnusedImports()
+	}
+}
+
 tasks.named('test') {
-	useJUnitPlatform()
+	useJUnitPlatform {
+		// DB 등 외부 환경이 필요한 테스트는 integrationTest로 실행한다.
+		excludeTags 'integration'
+	}
+}
+
+tasks.register('integrationTest', Test) {
+	group = 'verification'
+	description = 'DB 등 외부 환경이 필요한 테스트를 실행한다.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'integration'
+	}
+}
+
+tasks.register('installGitHooks', Exec) {
+	description = '.githooks를 Git hook 경로로 등록한다.'
+	def gitPath = file('.git')
+	onlyIf { gitPath.exists() }
+	commandLine 'git', 'config', 'core.hooksPath', '.githooks'
+}
+
+tasks.named('compileJava') {
+	dependsOn 'installGitHooks'
 }

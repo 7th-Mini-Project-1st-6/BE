@@ -1,0 +1,7 @@
+#!/bin/sh
+title=$(grep -v '^#' "$1" | grep -m 1 '[^[:space:]]')
+case "$title" in
+	# Git이 자동으로 만드는 메시지
+	"Merge "* | "fixup! "* | "squash! "* | "amend! "*) exit 0 ;;
+esac
+exec "$(dirname "$0")/check-title" "$title"

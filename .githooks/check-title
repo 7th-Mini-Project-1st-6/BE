@@ -1,0 +1,9 @@
+#!/bin/sh
+# 사용법: check-title <커밋 메시지 첫 줄 또는 PR 제목>
+if ! printf '%s\n' "$1" | grep -Eq '^((feat|fix|refactor|docs|test|chore|hotfix)(\([^()]+\))?: [^ ]|Revert ")'; then
+	echo "[차단] 제목이 규칙에 맞지 않습니다: $1" >&2
+	echo "  형식: 타입: 설명 또는 타입(범위): 설명" >&2
+	echo "  예시: feat: 로그인 추가, fix(auth): 토큰 만료 처리" >&2
+	echo "  타입: feat fix refactor docs test chore hotfix" >&2
+	exit 1
+fi
