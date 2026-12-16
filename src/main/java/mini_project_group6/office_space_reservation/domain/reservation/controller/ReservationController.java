@@ -58,6 +58,16 @@ public class ReservationController {
         return ResponseEntity.noContent().build();
     }
 
+    // 체크인
+    @PostMapping("/{reservationId}/check-in")
+    public ResponseEntity<ReservationResponse> checkInReservation(
+            @PathVariable Long reservationId, Authentication authentication) {
+
+        Long memberId = getCurrentMemberId(authentication);
+
+        return ResponseEntity.ok(reservationService.checkInReservation(memberId, reservationId));
+    }
+
     // 본인 예약 목록 조회
     @GetMapping
     public List<ReservationResponse> getReservations(Authentication authentication) {
