@@ -1,7 +1,12 @@
 package mini_project_group6.office_space_reservation.domain.room.dto;
 
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import mini_project_group6.office_space_reservation.domain.room.entity.RoomType;
@@ -10,9 +15,21 @@ import mini_project_group6.office_space_reservation.domain.room.entity.RoomType;
 @NoArgsConstructor
 public class RoomUpdateRequest {
 
-    private RoomType roomType; // 공간 유형
+    @Size(max = 100)
+    @Pattern(regexp = "(?s).*\\S.*")
+    private String name;
 
-    @Positive private Integer capacity; // 최대 수용 인원
+    private Integer floor;
 
-    @PositiveOrZero private Integer price; // 이용 요금
+    private RoomType roomType;
+
+    @Positive private Integer capacity;
+
+    @PositiveOrZero
+    @Digits(integer = 10, fraction = 2)
+    private BigDecimal pricePer30min;
+
+    private List<String> facilities;
+
+    private String description;
 }
