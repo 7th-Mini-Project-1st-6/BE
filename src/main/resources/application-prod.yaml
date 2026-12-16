@@ -1,0 +1,9 @@
+# 운영용: MariaDB에 연결한다. 접속 정보는 환경변수로 주입한다.
+spring:
+  datasource:
+    url: jdbc:mariadb://${DB_HOST}:${DB_PORT:3306}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: update
