@@ -56,13 +56,23 @@ public class PolicyIntentRouter {
             return new RouteDecision(RouteType.PREFETCH, PolicyCategory.PAYMENT);
         }
 
-        // 3) 순수 개인 조회 / 단순 인사 -> RAG 스킵
-        if (msg.contains("예약 목록")
-                || msg.contains("결제 잔액")
-                || msg.contains("패널티 이력")
-                || msg.contains("안녕")
-                || msg.contains("고마워")
-                || msg.contains("수고해")) {
+        // 3) 순수 개인 조회 -> RAG 스킵
+        if (msg.contains("예약 목록") || msg.contains("결제 잔액") || msg.contains("패널티 이력")) {
+            return new RouteDecision(RouteType.SKIP_RAG, PolicyCategory.ALL);
+        }
+
+        // 3-1) 단순 인사/감사: 질문형("?", "돼", "가능", "몇", "언제", "얼마")이 섞이지 않은 경우만 RAG 스킵
+        boolean isGreeting = msg.contains("안녕") || msg.contains("고마워") || msg.contains("수고해");
+        boolean hasHiddenQuestion =
+                msg.contains("?")
+                        || msg.contains("돼")
+                        || msg.contains("가능")
+                        || msg.contains("몇")
+                        || msg.contains("언제")
+                        || msg.contains("얼마")
+                        || msg.contains("새벽")
+                        || msg.contains("분");
+        if (isGreeting && !hasHiddenQuestion) {
             return new RouteDecision(RouteType.SKIP_RAG, PolicyCategory.ALL);
         }
 
