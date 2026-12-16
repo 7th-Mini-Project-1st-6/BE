@@ -1,5 +1,6 @@
 package mini_project_group6.office_space_reservation.domain.reservation.repository;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.Optional;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -75,6 +77,17 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             @Param("startAt") LocalDateTime startAt,
             @Param("endAt") LocalDateTime endAt,
             @Param("statuses") Collection<ReservationStatus> statuses);
+
+    // 본인 예약 조회하고 Pessimistic Lock 적용하여 동시 수정 방지
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+            """
+        SELECT r FROM Reservation r
+        WHERE r.id = :reservationId
+        AND id(r.member) = :memberId
+        """)
+    Optional<Reservation> findReservationForUpdate(
+            @Param("reservationId") Long reservationId, @Param("memberId") Long memberId);
 
     // 노쇼 처리 대상 조회
     List<Reservation> findAllByStatusAndStartAtBefore(

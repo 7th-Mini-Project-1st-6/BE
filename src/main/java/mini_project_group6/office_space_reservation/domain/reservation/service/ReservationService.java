@@ -97,6 +97,24 @@ public class ReservationService {
         return toResponse(savedReservation);
     }
 
+    // 예약 시작 전 취소 가능 여부를 검증하고 예약 상태 및 취소 시간 변경
+    @Transactional
+    public void cancelReservation(Long memberId, Long reservationId) {
+        Reservation reservation =
+                reservationRepository
+                        .findReservationForUpdate(reservationId, memberId)
+                        .orElseThrow(
+                                () ->
+                                        new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
+
+        try {
+            reservation.cancel(LocalDateTime.now());
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+        }
+    }
+
     // 본인 예약 목록 조회
     @Transactional(readOnly = true)
     public List<ReservationResponse> getReservations(Long memberId) {

@@ -125,4 +125,19 @@ public class Reservation {
         this.status = ReservationStatus.CONFIRMED;
         this.confirmedAt = confirmedAt;
     }
+
+    // 예약 취소
+    public void cancel(LocalDateTime now) {
+        if (this.status != ReservationStatus.CONFIRMED
+                && this.status != ReservationStatus.PENDING_PAYMENT) {
+            throw new IllegalStateException("취소할 수 없는 예약 상태입니다.");
+        }
+
+        if (!now.isBefore(this.startAt)) {
+            throw new IllegalStateException("예약 시작 이후에는 취소할 수 없습니다.");
+        }
+
+        this.status = ReservationStatus.CANCELLED;
+        this.cancelledAt = now;
+    }
 }

@@ -8,8 +8,11 @@ import mini_project_group6.office_space_reservation.domain.reservation.dto.Reser
 import mini_project_group6.office_space_reservation.domain.reservation.service.ReservationService;
 import mini_project_group6.office_space_reservation.member.MemberRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -67,5 +70,17 @@ public class ReservationController {
                                 new ResponseStatusException(
                                         HttpStatus.UNAUTHORIZED, "인증된 회원 정보를 찾을 수 없습니다."))
                 .getMemberId();
+    }
+
+    // 로그인한 회원의 예약 취소 요청 처리
+    @DeleteMapping("/{reservationId}")
+    public ResponseEntity<Void> cancelReservation(
+            @PathVariable Long reservationId, Authentication authentication) {
+
+        Long memberId = getCurrentMemberId(authentication);
+
+        reservationService.cancelReservation(memberId, reservationId);
+
+        return ResponseEntity.noContent().build();
     }
 }
