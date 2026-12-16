@@ -25,7 +25,7 @@ spring:
 
 app:
   ai:
-    eval-mode: v1 # baseline | v1 | v2
+    eval-mode: v2 # baseline | v1 | v2
     policy-path: file:operating-policy.md
     max-concurrent-requests: 20
     chat-timeout-seconds: 15

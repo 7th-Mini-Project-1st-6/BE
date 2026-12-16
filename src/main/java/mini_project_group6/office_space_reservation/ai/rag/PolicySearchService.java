@@ -1,14 +1,18 @@
 package mini_project_group6.office_space_reservation.ai.rag;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import mini_project_group6.office_space_reservation.ai.etl.PolicyIngestionService;
 import mini_project_group6.office_space_reservation.ai.observability.AiTraceContext;
 import mini_project_group6.office_space_reservation.ai.port.PolicyCategory;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -18,18 +22,36 @@ import java.util.stream.Collectors;
 
 /**
  * 정책 벡터 검색 서비스.
- * - V0 (searchBaseline): 필터·Threshold·키워드 폴백 없는 단순 Top-4 검색
- * - V1 (searchV1): 1차 카테고리 필터 Dense(0.50) -> 2차 필터 해제 Dense(0.45) + 키워드 폴백 -> NO_POLICY_FOUND 가드
+ * - V0 (searchBaseline): 필터·Threshold·키워드 폴백·캐시 없는 단순 Top-4 검색
+ * - V1 (searchV1): 1차 카테고리 필터 Dense(0.50) -> 2차 필터 해제 Dense(0.45) + 키워드 폴백 -> NO_POLICY_FOUND
+ * - V2 (searchV2): V1 + Caffeine 동기 캐시(TTL 15분) + 단기 Negative Cache(TTL 2분) + topK=3 토큰 다이어트
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PolicySearchService {
 
     public static final String NO_POLICY_FOUND =
-            "NO_POLICY_FOUND: 등록된 운영 정책에서 해당 내용을 찾을 수 없습니다. 추측하지 말고 관리자에게 문의하도록 안내하세요.";
+            "NO_POLICY_FOUND: 등록된 운영 정책에서 확인할 수 없습니다.";
 
     private final VectorStore vectorStore;
     private final PolicyIngestionService ingestionService;
+
+    private final Cache<String, CachedSearchResult> positiveCache = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofMinutes(15))
+            .maximumSize(500)
+            .build();
+
+    private final Cache<String, Boolean> negativeCache = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofMinutes(2))
+            .maximumSize(200)
+            .build();
+
+    public void evictAllCache() {
+        positiveCache.invalidateAll();
+        negativeCache.invalidateAll();
+        log.info("[RAG_CACHE] Evicted all policy search caches");
+    }
 
     public String searchBaseline(String query, AiTraceContext trace) {
         long start = System.currentTimeMillis();
@@ -52,14 +74,42 @@ public class PolicySearchService {
     }
 
     public String searchV1(String rawQuery, PolicyCategory category, AiTraceContext trace) {
+        return executeStructuredSearch(rawQuery, category, 4, false, trace);
+    }
+
+    public String searchV2(String rawQuery, PolicyCategory category, AiTraceContext trace) {
+        return executeStructuredSearch(rawQuery, category, 3, true, trace);
+    }
+
+    private String executeStructuredSearch(
+            String rawQuery, PolicyCategory category, int topK, boolean useCache, AiTraceContext trace) {
         long start = System.currentTimeMillis();
         String query = normalizeQuery(rawQuery);
         PolicyCategory cat = (category == null) ? PolicyCategory.ALL : category;
+        String cacheKey = cat.name() + "::" + query;
+
+        if (useCache) {
+            CachedSearchResult hit = positiveCache.getIfPresent(cacheKey);
+            if (hit != null) {
+                long elapsed = System.currentTimeMillis() - start;
+                if (trace != null) {
+                    trace.recordRagSearch(query, cat.name(), true, hit.fallbackUsed(), elapsed, hit.sections());
+                }
+                return hit.formattedContent();
+            }
+            if (Boolean.TRUE.equals(negativeCache.getIfPresent(cacheKey))) {
+                long elapsed = System.currentTimeMillis() - start;
+                if (trace != null) {
+                    trace.recordRagSearch(query, cat.name(), true, true, elapsed, List.of());
+                }
+                return NO_POLICY_FOUND;
+            }
+        }
 
         // 1차 검색: 카테고리 필터 + threshold 0.50
         SearchRequest.Builder reqBuilder = SearchRequest.builder()
                 .query(query)
-                .topK(4)
+                .topK(topK)
                 .similarityThreshold(0.50);
         if (cat != PolicyCategory.ALL) {
             reqBuilder.filterExpression("category == '" + cat.name() + "'");
@@ -73,11 +123,11 @@ public class PolicySearchService {
             fallbackUsed = true;
             List<Document> broadDocs = safeSearch(SearchRequest.builder()
                     .query(query)
-                    .topK(4)
+                    .topK(topK)
                     .similarityThreshold(0.45)
                     .build());
-            List<Document> keywordDocs = keywordFallbackSearch(query, 3);
-            docs = mergeUnique(broadDocs, keywordDocs, 4);
+            List<Document> keywordDocs = keywordFallbackSearch(query, topK);
+            docs = mergeUnique(broadDocs, keywordDocs, topK);
         }
 
         long elapsed = System.currentTimeMillis() - start;
@@ -87,11 +137,20 @@ public class PolicySearchService {
         }
 
         if (docs.isEmpty()) {
+            if (useCache) {
+                negativeCache.put(cacheKey, Boolean.TRUE);
+            }
             return NO_POLICY_FOUND;
         }
-        return docs.stream()
+
+        String formatted = docs.stream()
                 .map(Document::getText)
                 .collect(Collectors.joining("\n\n---\n\n"));
+
+        if (useCache) {
+            positiveCache.put(cacheKey, new CachedSearchResult(formatted, sections, fallbackUsed));
+        }
+        return formatted;
     }
 
     private List<Document> safeSearch(SearchRequest request) {
@@ -99,9 +158,6 @@ public class PolicySearchService {
         return result != null ? result : List.of();
     }
 
-    /**
-     * 숫자·모델명·정확한 규정 용어 보강용 키워드 폴백 검색 (PGvector 전환 시 pg_trgm/ILIKE 쿼리로 대체)
-     */
     private List<Document> keywordFallbackSearch(String query, int limit) {
         String[] tokens = query.toLowerCase().split("\\s+");
         List<String> meaningfulTokens = new ArrayList<>();
@@ -153,4 +209,6 @@ public class PolicySearchService {
                 .map(d -> String.valueOf(d.getMetadata().getOrDefault("section", "UNKNOWN")))
                 .toList();
     }
+
+    private record CachedSearchResult(String formattedContent, List<String> sections, boolean fallbackUsed) {}
 }

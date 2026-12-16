@@ -43,7 +43,7 @@ public class WorkspaceSafeTools {
     private final BookingCommandPort bookingCommandPort;
     private final PendingActionStore pendingActionStore;
 
-    @Tool(description = "로그인한 회원의 등급(BASIC/PRO), 결제 잔액, 누적 노쇼 횟수, 예약 정지 여부를 조회합니다.")
+    @Tool(description = "내 등급(BASIC/PRO), 잔액, 노쇼 횟수, 정지 여부 조회.")
     public MemberStatusDto getMyStatusAndBalance(ToolContext toolContext) {
         long start = System.currentTimeMillis();
         MemberStatusDto dto = memberStatusPort.getMemberStatus(userId(toolContext));
@@ -51,9 +51,9 @@ public class WorkspaceSafeTools {
         return dto;
     }
 
-    @Tool(description = "로그인한 회원의 최근 노쇼 및 예약 정지 패널티 이력을 조회합니다.")
+    @Tool(description = "내 최근 노쇼·정지 패널티 이력 조회.")
     public List<PenaltyRecordDto> getMyPenaltyHistory(
-            @ToolParam(description = "조회할 최대 건수 (기본 5)", required = false) Integer limit,
+            @ToolParam(description = "최대 건수(기본5)", required = false) Integer limit,
             ToolContext toolContext
     ) {
         long start = System.currentTimeMillis();
@@ -63,12 +63,12 @@ public class WorkspaceSafeTools {
         return list;
     }
 
-    @Tool(description = "특정 날짜와 시간대에 예약 가능한 1인 좌석(SEAT), 회의실(ROOM), 공용 장비(EQUIPMENT)와 잔여 수량·시간당 요금을 조회합니다.")
+    @Tool(description = "날짜·시간대별 예약 가능 자원(SEAT/ROOM/EQUIPMENT) 및 요금 조회.")
     public List<AvailableResourceDto> findAvailableResources(
-            @ToolParam(description = "예약 날짜 (YYYY-MM-DD 형식)") String date,
-            @ToolParam(description = "시작 시각 (HH:mm 형식)") String startTime,
-            @ToolParam(description = "종료 시각 (HH:mm 형식)") String endTime,
-            @ToolParam(description = "자원 유형 필터: SEAT, ROOM, EQUIPMENT 중 하나 (전체 조회 시 생략)", required = false) String typeFilter,
+            @ToolParam(description = "YYYY-MM-DD") String date,
+            @ToolParam(description = "HH:mm") String startTime,
+            @ToolParam(description = "HH:mm") String endTime,
+            @ToolParam(description = "SEAT|ROOM|EQUIPMENT", required = false) String typeFilter,
             ToolContext toolContext
     ) {
         long start = System.currentTimeMillis();
@@ -79,10 +79,10 @@ public class WorkspaceSafeTools {
         return list;
     }
 
-    @Tool(description = "로그인한 회원의 예약 목록을 조회합니다.")
+    @Tool(description = "내 예약 목록 조회.")
     public List<BookingSummaryDto> getMyBookings(
-            @ToolParam(description = "상태 필터 (CONFIRMED, CANCELLED, NO_SHOW 중 하나, 생략 시 전체)", required = false) String statusFilter,
-            @ToolParam(description = "최대 조회 건수 (기본 5)", required = false) Integer limit,
+            @ToolParam(description = "CONFIRMED|CANCELLED|NO_SHOW", required = false) String statusFilter,
+            @ToolParam(description = "최대 건수(기본5)", required = false) Integer limit,
             ToolContext toolContext
     ) {
         long start = System.currentTimeMillis();
@@ -92,9 +92,9 @@ public class WorkspaceSafeTools {
         return list;
     }
 
-    @Tool(description = "특정 예약을 지금 취소했을 때 취소 가능 여부와 정확한 환불 금액·위약금을 미리 계산합니다.")
+    @Tool(description = "예약 취소 시 환불액·위약금 사전 계산.")
     public CancelPreviewDto previewCancelBooking(
-            @ToolParam(description = "취소할 예약 번호 (bookingId)") Long bookingId,
+            @ToolParam(description = "bookingId") Long bookingId,
             ToolContext toolContext
     ) {
         long start = System.currentTimeMillis();
@@ -103,11 +103,11 @@ public class WorkspaceSafeTools {
         return preview;
     }
 
-    @Tool(description = "[1단계 준비] 예약을 바로 확정하지 않고 임시 확인 토큰을 발급합니다. 발급된 요약과 토큰을 사용자에게 안내해 동의를 받으세요.")
+    @Tool(description = "[1단계] 예약 임시 확인 토큰 발급(미확정). 안내 후 동의 시 다음 턴에 confirmAction 호출.")
     public PreparedActionDto prepareBooking(
-            @ToolParam(description = "예약할 자원 목록 (resourceId와 quantity)") List<BookingItemRequest> items,
-            @ToolParam(description = "시작 일시 (YYYY-MM-DDTHH:mm)") String startAt,
-            @ToolParam(description = "종료 일시 (YYYY-MM-DDTHH:mm)") String endAt,
+            @ToolParam(description = "자원 목록(resourceId, quantity)") List<BookingItemRequest> items,
+            @ToolParam(description = "YYYY-MM-DDTHH:mm") String startAt,
+            @ToolParam(description = "YYYY-MM-DDTHH:mm") String endAt,
             ToolContext toolContext
     ) {
         long start = System.currentTimeMillis();
@@ -119,12 +119,12 @@ public class WorkspaceSafeTools {
                 userId(toolContext), trace.getConversationId(), trace.getRequestId(), cmd, summary);
         record(toolContext, "prepareBooking", start, true, null);
         return new PreparedActionDto(action.token(), "CREATE_BOOKING", summary,
-                "사용자에게 위 내용을 안내하고 명확히 동의하면 다음 턴에서 confirmAction(token)을 호출하세요.");
+                "동의 후 다음 턴에서 confirmAction 호출");
     }
 
-    @Tool(description = "[1단계 준비] 예약을 바로 취소하지 않고 환불 금액을 계산해 임시 확인 토큰을 발급합니다.")
+    @Tool(description = "[1단계] 취소 임시 확인 토큰 발급(미확정). 환불액 안내 후 동의 시 다음 턴에 confirmAction 호출.")
     public PreparedActionDto prepareCancel(
-            @ToolParam(description = "취소할 예약 번호 (bookingId)") Long bookingId,
+            @ToolParam(description = "bookingId") Long bookingId,
             ToolContext toolContext
     ) {
         long start = System.currentTimeMillis();
@@ -132,20 +132,20 @@ public class WorkspaceSafeTools {
         CancelPreviewDto preview = bookingQueryPort.previewCancel(userId(toolContext), bookingId);
         if (!preview.cancellable()) {
             record(toolContext, "prepareCancel", start, false, preview.reason());
-            return new PreparedActionDto(null, "CANCEL_BOOKING", preview.reason(), "취소 불가: " + preview.reason());
+            return new PreparedActionDto(null, "CANCEL_BOOKING", preview.reason(), "취소 불가");
         }
-        String summary = String.format("예약 #%d 취소 | 결제액 %d원 | 환불액 %d원 | 위약금 %d원 (%s)",
+        String summary = String.format("예약 #%d 취소 | 결제 %d원 | 환불 %d원 | 위약금 %d원 (%s)",
                 bookingId, preview.paidAmount(), preview.refundableAmount(), preview.penaltyAmount(), preview.reason());
         PendingAction action = pendingActionStore.createCancelAction(
                 userId(toolContext), trace.getConversationId(), trace.getRequestId(), bookingId, summary);
         record(toolContext, "prepareCancel", start, true, null);
         return new PreparedActionDto(action.token(), "CANCEL_BOOKING", summary,
-                "사용자에게 환불 금액을 안내하고 명확히 동의하면 다음 턴에서 confirmAction(token)을 호출하세요.");
+                "동의 후 다음 턴에서 confirmAction 호출");
     }
 
-    @Tool(description = "[2단계 확정] 이전 턴에서 prepareBooking/prepareCancel로 발급된 토큰을 사용자가 명시적으로 동의한 뒤 실행합니다. 준비와 같은 턴에서는 절대 호출할 수 없습니다.")
+    @Tool(description = "[2단계] 이전 턴 발급 토큰을 사용자 동의 후 최종 실행. 같은 턴 호출 불가.")
     public Object confirmAction(
-            @ToolParam(description = "이전 턴에서 발급된 확인 토큰 (예: tok_xxxxxxxx)") String confirmationToken,
+            @ToolParam(description = "confirmationToken") String confirmationToken,
             ToolContext toolContext
     ) {
         long start = System.currentTimeMillis();

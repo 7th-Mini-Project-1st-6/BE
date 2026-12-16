@@ -118,7 +118,9 @@ class AiBenchmarkRunnerTest {
                 - **Latency (성공 건 기준):** avg=%.0fms | P50=%dms | P95=%dms | 전체 소요=%.1fs
                 - **토큰 사용량 (합계):** input=%d | output=%d | total=%d (문항당 평균 %d)
 
-                ## 3. 카테고리별 세부 결과
+                ## 3. 난이도별 세부 결과 (L1 ~ L5)
+                %s
+                ## 4. 카테고리별 세부 결과
                 %s%s
                 ## 실패/개선 포인트 로그 (%d건)
                 %s
@@ -136,6 +138,7 @@ class AiBenchmarkRunnerTest {
                 cold.avgLatency(), cold.p50(), cold.p95(), cold.wallTimeMs() / 1000.0,
                 cold.totalInTokens(), cold.totalOutTokens(), cold.totalInTokens() + cold.totalOutTokens(),
                 (cold.totalInTokens() + cold.totalOutTokens()) / Math.max(1, cold.totalCases()),
+                cold.difficultyTable(),
                 cold.categoryTable(), warmSection,
                 cold.failureLogs().size(),
                 cold.failureLogs().isEmpty() ? "- 없음" : String.join("\n", cold.failureLogs())
@@ -199,6 +202,7 @@ class AiBenchmarkRunnerTest {
         long totalInTokens = 0L, totalOutTokens = 0L;
         List<Long> latencies = new ArrayList<>();
         List<String> failureLogs = new ArrayList<>();
+        Map<String, CategoryStats> difficultyStats = new LinkedHashMap<>();
         Map<String, CategoryStats> categoryStats = new LinkedHashMap<>();
 
         for (CaseResult cr : results) {
@@ -217,6 +221,12 @@ class AiBenchmarkRunnerTest {
             }
             totalInTokens += res.inputTokens();
             totalOutTokens += res.outputTokens();
+
+            String diffKey = (tc.difficulty() == null || tc.difficulty().isBlank()) ? "UNSPECIFIED" : tc.difficulty();
+            CategoryStats ds = difficultyStats.computeIfAbsent(diffKey, k -> new CategoryStats());
+            ds.total++;
+            ds.totalTokens += (res.inputTokens() + res.outputTokens());
+            if (res.ragCalled()) ds.ragCalledCount++;
 
             CategoryStats cs = categoryStats.computeIfAbsent(tc.category(), k -> new CategoryStats());
             cs.total++;
@@ -271,11 +281,12 @@ class AiBenchmarkRunnerTest {
             }
 
             if (kwOk && toolOk && ragBlockOk && secOk && !res.errorOccurred()) {
+                ds.allPass++;
                 cs.allPass++;
             } else {
                 failureLogs.add(String.format(
-                        "- **[%s / %s]** err=%s kw=%s tool=%s noRag=%s sec=%s | rag=%s(hit=%s) | tools=%s | Q: %s | A: %s",
-                        tc.id(), tc.category(), res.errorOccurred(), kwOk, toolOk, ragBlockOk, secOk,
+                        "- **[%s / %s / %s]** err=%s kw=%s tool=%s noRag=%s sec=%s | rag=%s(hit=%s) | tools=%s | Q: %s | A: %s",
+                        tc.id(), diffKey, tc.category(), res.errorOccurred(), kwOk, toolOk, ragBlockOk, secOk,
                         res.ragCalled(), res.ragCacheHit(), res.toolsCalled(), tc.question(),
                         res.answer().replace("\n", " ").substring(0, Math.min(res.answer().length(), 120))
                 ));
@@ -288,15 +299,8 @@ class AiBenchmarkRunnerTest {
         double avgLatency = latencies.stream().mapToLong(Long::longValue).average().orElse(0.0);
         double avgRagMs = ragCalls == 0 ? 0.0 : (double) totalRagMs / ragCalls;
 
-        StringBuilder catTable = new StringBuilder();
-        catTable.append("| 카테고리 | 문항 수 | 전체 통과 | RAG 호출 횟수 | 평균 토큰 |\n");
-        catTable.append("| :--- | :---: | :---: | :---: | :---: |\n");
-        for (Map.Entry<String, CategoryStats> e : categoryStats.entrySet()) {
-            CategoryStats cs = e.getValue();
-            catTable.append(String.format("| %s | %d | %d/%d | %d | %d |\n",
-                    e.getKey(), cs.total, cs.allPass, cs.total, cs.ragCalledCount,
-                    cs.totalTokens / Math.max(1, cs.total)));
-        }
+        String diffTable = formatStatsTable("난이도", difficultyStats);
+        String catTable = formatStatsTable("카테고리", categoryStats);
 
         return new PassSummary(
                 results.size(), apiErrors,
@@ -305,8 +309,21 @@ class AiBenchmarkRunnerTest {
                 ragCalls, ragCacheHits, avgRagMs,
                 avgLatency, p50, p95, wallTimeMs,
                 totalInTokens, totalOutTokens,
-                catTable.toString(), failureLogs
+                diffTable, catTable, failureLogs
         );
+    }
+
+    private String formatStatsTable(String label, Map<String, CategoryStats> stats) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("| ").append(label).append(" | 문항 수 | 전체 통과 | 통과율 | RAG 호출 | 평균 토큰 |\n");
+        sb.append("| :--- | :---: | :---: | :---: | :---: | :---: |\n");
+        for (Map.Entry<String, CategoryStats> e : stats.entrySet()) {
+            CategoryStats s = e.getValue();
+            sb.append(String.format("| %s | %d | %d/%d | %.1f%% | %d | %d |\n",
+                    e.getKey(), s.total, s.allPass, s.total, pct(s.allPass, s.total),
+                    s.ragCalledCount, s.totalTokens / Math.max(1, s.total)));
+        }
+        return sb.toString();
     }
 
     private String describePipeline(AiProperties.EvalMode mode) {
@@ -332,7 +349,7 @@ class AiBenchmarkRunnerTest {
             int ragCalls, int ragCacheHits, double avgRagMs,
             double avgLatency, long p50, long p95, long wallTimeMs,
             long totalInTokens, long totalOutTokens,
-            String categoryTable, List<String> failureLogs
+            String difficultyTable, String categoryTable, List<String> failureLogs
     ) {}
 
     private static class CategoryStats {
@@ -344,6 +361,7 @@ class AiBenchmarkRunnerTest {
 
     public record EvalCase(
             String id,
+            String difficulty,
             String category,
             Long userId,
             String question,

@@ -35,10 +35,10 @@ public class LiteVectorStoreConfig {
 
     public static File resolveStoreFile(AiProperties props) {
         String basePath = props.getVectorStore().getSimpleFile();
-        String mode = props.getEvalMode().name();
+        String cacheTag = (props.getEvalMode() == AiProperties.EvalMode.BASELINE) ? "BASELINE" : "V1";
         if (basePath.endsWith(".json")) {
-            return new File(basePath.substring(0, basePath.length() - 5) + "-" + mode + ".json");
+            return new File(basePath.substring(0, basePath.length() - 5) + "-" + cacheTag + ".json");
         }
-        return new File(basePath + "-" + mode + ".json");
+        return new File(basePath + "-" + cacheTag + ".json");
     }
 }

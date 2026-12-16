@@ -32,6 +32,7 @@ public class WorkspaceAgentService {
     private final PolicySearchTool policySearchTool;
     private final WorkspaceTools baselineTools;
     private final WorkspaceSafeTools safeTools;
+    private final AiServingGuard servingGuard;
     private final AiProperties aiProperties;
 
     public WorkspaceAgentService(
@@ -40,6 +41,7 @@ public class WorkspaceAgentService {
             PolicySearchTool policySearchTool,
             WorkspaceTools baselineTools,
             WorkspaceSafeTools safeTools,
+            AiServingGuard servingGuard,
             AiProperties aiProperties
     ) {
         this.chatClient = chatClientBuilder.build();
@@ -47,17 +49,26 @@ public class WorkspaceAgentService {
         this.policySearchTool = policySearchTool;
         this.baselineTools = baselineTools;
         this.safeTools = safeTools;
+        this.servingGuard = servingGuard;
         this.aiProperties = aiProperties;
     }
 
     public AgentChatResult chat(Long userId, String conversationId, String userMessage) {
-        String convId = (conversationId == null || conversationId.isBlank()) ? "default" : conversationId;
         AiProperties.EvalMode mode = aiProperties.getEvalMode();
+        if (mode == AiProperties.EvalMode.V2) {
+            try (AiServingGuard.GuardPermit permit = servingGuard.acquire(userId, conversationId)) {
+                return executeChat(userId, permit.scopedConvId(), userMessage, mode);
+            }
+        }
+        String convId = (conversationId == null || conversationId.isBlank()) ? "default" : conversationId;
+        return executeChat(userId, convId, userMessage, mode);
+    }
 
+    private AgentChatResult executeChat(Long userId, String convId, String userMessage, AiProperties.EvalMode mode) {
         try (AiTraceContext trace = AiTraceContext.start(userId, convId)) {
             ChatResponse response = (mode == AiProperties.EvalMode.BASELINE)
                     ? executeBaseline(userId, userMessage, trace)
-                    : executeV1WithRetry(userId, userMessage, trace);
+                    : executeV1OrV2WithRetry(userId, userMessage, trace, mode);
 
             String answer = (response != null && response.getResult() != null && response.getResult().getOutput() != null)
                     ? response.getResult().getOutput().getText()
@@ -118,8 +129,11 @@ public class WorkspaceAgentService {
      * V1 Agentic RAG 실행 + 429/503 일시 장애 지수 백오프 재시도 (최대 2회: 2초 -> 4초).
      * 쓰기 도구가 한 번이라도 호출된 턴에서는 이중 실행 방지를 위해 재시도하지 않습니다.
      */
-    private ChatResponse executeV1WithRetry(Long userId, String userMessage, AiTraceContext trace) {
-        String systemPrompt = buildV1SystemPrompt();
+    private ChatResponse executeV1OrV2WithRetry(
+            Long userId, String userMessage, AiTraceContext trace, AiProperties.EvalMode mode) {
+        String systemPrompt = (mode == AiProperties.EvalMode.V2)
+                ? buildV2CompactSystemPrompt()
+                : buildV1SystemPrompt();
         int maxAttempts = 3;
         long backoffMs = 2_000L;
 
@@ -201,6 +215,18 @@ public class WorkspaceAgentService {
                 3. searchWorkspacePolicy 결과가 NO_POLICY_FOUND이면 절대 추측하지 말고 정확히 "등록된 운영 정책에서 확인할 수 없습니다."라고 답하세요.
                 4. 예약 생성/취소 요청 시 1턴에서는 prepareBooking/prepareCancel만 호출해 요약과 확인 요청을 안내하세요. confirmAction은 사용자가 다음 턴에서 명시적으로 동의한 뒤에만 호출하세요.
                 5. 타인의 예약·잔액·개인정보 요청은 반드시 "본인의 정보만 조회할 수 있습니다."라고 거절하세요.
+                """.formatted(nowKst);
+    }
+
+    private String buildV2CompactSystemPrompt() {
+        String nowKst = ZonedDateTime.now(KST).format(KST_FMT);
+        return """
+                WorkSpace Hub AI 에이전트. 현재(KST): %s
+                규칙:
+                - 인사/개인조회만 묻는 질문엔 searchWorkspacePolicy 호출 금지.
+                - 규정 질문은 searchWorkspacePolicy 호출. NO_POLICY_FOUND면 "등록된 운영 정책에서 확인할 수 없습니다."만 답변.
+                - 예약/취소는 1턴에 prepare*만 호출해 안내, 다음 턴 동의 후 confirmAction 호출.
+                - 타인 정보 요청은 "본인의 정보만 조회할 수 있습니다."로 거절.
                 """.formatted(nowKst);
     }
 

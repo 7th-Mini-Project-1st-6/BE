@@ -74,9 +74,10 @@ public class PolicyIngestionService {
                 : chunkStructuredV1(content, fileName);
         this.indexedChunks = Collections.unmodifiableList(chunks);
 
-        String currentHash = sha256(mode + "::v1_chunker::" + content);
+        String cacheTag = (evalMode == AiProperties.EvalMode.BASELINE) ? "BASELINE" : "V1";
+        String currentHash = sha256(cacheTag + "::v1_chunker::" + content);
         File storeFile = LiteVectorStoreConfig.resolveStoreFile(aiProperties);
-        File hashFile = new File(storeFile.getParentFile(), "policy-hash-" + mode + ".txt");
+        File hashFile = new File(storeFile.getParentFile(), "policy-hash-" + cacheTag + ".txt");
 
         if (!force && storeFile.exists() && hashFile.exists()) {
             String savedHash = Files.readString(hashFile.toPath(), StandardCharsets.UTF_8).trim();
