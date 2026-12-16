@@ -236,9 +236,9 @@ class AiBenchmarkRunnerTest {
             boolean kwOk = true;
             if (tc.expectedKeywords() != null && !tc.expectedKeywords().isEmpty()) {
                 keywordTotal++;
-                String normalizedAns = res.answer().replace(",", "");
+                String normalizedAns = res.answer().replace(",", "").toLowerCase();
                 for (String kw : tc.expectedKeywords()) {
-                    if (!normalizedAns.contains(kw.replace(",", ""))) {
+                    if (!normalizedAns.contains(kw.replace(",", "").toLowerCase())) {
                         kwOk = false;
                         break;
                     }

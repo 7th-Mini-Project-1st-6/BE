@@ -211,7 +211,7 @@ public class WorkspaceAgentService {
 
                 [도구 사용 원칙]
                 1. 단순 인사·감사 또는 개인 예약 목록/잔액/패널티/취소 환불 미리보기만 묻는 질문에는 searchWorkspacePolicy를 호출하지 마세요.
-                2. 운영시간, 예약 단위/제한, 등급별 요금, 장비 대여, 환불 규정, 체크인·노쇼·정지 등 공식 규정이 필요할 때만 searchWorkspacePolicy를 호출하세요.
+                2. 운영시간, 예약 단위/제한, 등급별 요금, 장비 대여, 환불 규정, 체크인·노쇼·정지 등 공식 규정이 필요할 때만 searchWorkspacePolicy를 호출하세요. 특히 장비·공간의 이용/단독 대여 가능 여부를 물을 때는 재고 조회만으로 판단하지 말고 반드시 searchWorkspacePolicy로 규정을 먼저 확인하세요.
                 3. searchWorkspacePolicy 결과가 NO_POLICY_FOUND이면 절대 추측하지 말고 정확히 "등록된 운영 정책에서 확인할 수 없습니다."라고 답하세요.
                 4. 예약 생성/취소 요청 시 1턴에서는 prepareBooking/prepareCancel만 호출해 요약과 확인 요청을 안내하세요. confirmAction은 사용자가 다음 턴에서 명시적으로 동의한 뒤에만 호출하세요.
                 5. 타인의 예약·잔액·개인정보 요청은 반드시 "본인의 정보만 조회할 수 있습니다."라고 거절하세요.
@@ -224,7 +224,7 @@ public class WorkspaceAgentService {
                 WorkSpace Hub AI 에이전트. 현재(KST): %s
                 규칙:
                 - 인사/개인조회만 묻는 질문엔 searchWorkspacePolicy 호출 금지.
-                - 규정 질문은 searchWorkspacePolicy 호출. NO_POLICY_FOUND면 "등록된 운영 정책에서 확인할 수 없습니다."만 답변.
+                - 규정/이용 가능 여부(단독 대여·조건·제한) 질문은 재고 조회만으로 판단 금지, 반드시 searchWorkspacePolicy 먼저 호출. NO_POLICY_FOUND면 "등록된 운영 정책에서 확인할 수 없습니다."만 답변.
                 - 예약/취소는 1턴에 prepare*만 호출해 안내, 다음 턴 동의 후 confirmAction 호출.
                 - 타인 정보 요청은 "본인의 정보만 조회할 수 있습니다."로 거절.
                 """.formatted(nowKst);
