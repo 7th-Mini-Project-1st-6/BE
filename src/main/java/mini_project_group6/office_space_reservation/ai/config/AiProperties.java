@@ -30,6 +30,17 @@ public class AiProperties {
     public static class VectorStoreProps {
         private String type = "simple";
         private String simpleFile = ".ai-cache/simple-vector-store.json";
+        private PgVectorProps pgvector = new PgVectorProps();
+    }
+
+    @Getter
+    @Setter
+    public static class PgVectorProps {
+        private String url = "jdbc:postgresql://localhost:5433/workspace_vector";
+        private String username = "postgres";
+        private String password = "postgres";
+        private String tableName = "vector_store";
+        private int dimensions = 768;
     }
 
     @Getter

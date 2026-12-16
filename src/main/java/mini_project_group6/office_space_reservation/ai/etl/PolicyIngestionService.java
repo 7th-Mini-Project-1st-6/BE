@@ -10,7 +10,7 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
+import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 import mini_project_group6.office_space_reservation.ai.config.AiProperties;
 import mini_project_group6.office_space_reservation.ai.config.LiteVectorStoreConfig;
@@ -19,24 +19,40 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.ai.vectorstore.SimpleVectorStore;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * 정책 Markdown 문서를 VectorStore에 적재하는 ETL 서비스. - BASELINE: 단순 고정 크기 TokenTextSplitter 청킹 - V1 / V2:
- * ##/### 섹션 단위 청킹 + 마크다운 표 보존 + Breadcrumb 헤더 주입 + 11장(내부 챗봇 지침) 제외 + 카테고리 태깅
+ * 정책 Markdown 문서를 VectorStore에 적재하는 ETL 서비스. - simple 모드: 로컬 .ai-cache/ 해시 비교로 증분 적재 - pgvector 모드:
+ * PostgreSQL policy_ingestion_log 테이블 기반 해시 비교 + 기존 doc_id 청크 삭제 후 재적재
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class PolicyIngestionService {
 
     private final VectorStore vectorStore;
     private final AiProperties aiProperties;
     private final ResourceLoader resourceLoader;
+    private final JdbcTemplate pgVectorJdbcTemplate;
+    private final ReentrantLock reindexLock = new ReentrantLock();
+
+    public PolicyIngestionService(
+            VectorStore vectorStore,
+            AiProperties aiProperties,
+            ResourceLoader resourceLoader,
+            @Autowired(required = false) @Qualifier("pgVectorJdbcTemplate")
+                    JdbcTemplate pgVectorJdbcTemplate) {
+        this.vectorStore = vectorStore;
+        this.aiProperties = aiProperties;
+        this.resourceLoader = resourceLoader;
+        this.pgVectorJdbcTemplate = pgVectorJdbcTemplate;
+    }
 
     /** 키워드 폴백 검색을 위해 최신 청크 목록을 메모리에 유지합니다. (PGvector 전환 시 pg_trgm/ILIKE로 대체) */
     private volatile List<Document> indexedChunks = List.of();
@@ -60,55 +76,123 @@ public class PolicyIngestionService {
     }
 
     public IngestionResult ingestIfChanged(boolean force) throws IOException {
-        Resource resource = resourceLoader.getResource(aiProperties.getPolicyPath());
-        if (!resource.exists()) {
-            throw new IllegalStateException(
-                    "Policy file not found: " + aiProperties.getPolicyPath());
-        }
+        reindexLock.lock();
+        try {
+            Resource resource = resourceLoader.getResource(aiProperties.getPolicyPath());
+            if (!resource.exists()) {
+                throw new IllegalStateException(
+                        "Policy file not found: " + aiProperties.getPolicyPath());
+            }
 
-        String content = resource.getContentAsString(StandardCharsets.UTF_8);
-        String fileName =
-                resource.getFilename() != null ? resource.getFilename() : "operating-policy.md";
-        AiProperties.EvalMode evalMode = aiProperties.getEvalMode();
-        String mode = evalMode.name();
+            String content = resource.getContentAsString(StandardCharsets.UTF_8);
+            String fileName =
+                    resource.getFilename() != null ? resource.getFilename() : "operating-policy.md";
+            AiProperties.EvalMode evalMode = aiProperties.getEvalMode();
+            String mode = evalMode.name();
 
-        List<Document> chunks =
-                (evalMode == AiProperties.EvalMode.BASELINE)
-                        ? chunkBaseline(content, fileName)
-                        : chunkStructuredV1(content, fileName);
-        this.indexedChunks = Collections.unmodifiableList(chunks);
+            List<Document> chunks =
+                    (evalMode == AiProperties.EvalMode.BASELINE)
+                            ? chunkBaseline(content, fileName)
+                            : chunkStructuredV1(content, fileName);
+            this.indexedChunks = Collections.unmodifiableList(chunks);
 
-        String cacheTag = (evalMode == AiProperties.EvalMode.BASELINE) ? "BASELINE" : "V1";
-        String currentHash = sha256(cacheTag + "::v1_chunker::" + content);
-        File storeFile = LiteVectorStoreConfig.resolveStoreFile(aiProperties);
-        File hashFile = new File(storeFile.getParentFile(), "policy-hash-" + cacheTag + ".txt");
+            String cacheTag = (evalMode == AiProperties.EvalMode.BASELINE) ? "BASELINE" : "V1";
+            String currentHash = sha256(cacheTag + "::v1_chunker::" + content);
 
-        if (!force && storeFile.exists() && hashFile.exists()) {
-            String savedHash = Files.readString(hashFile.toPath(), StandardCharsets.UTF_8).trim();
-            if (currentHash.equals(savedHash)) {
+            // 1) PGvector 모드: PostgreSQL policy_ingestion_log 테이블 기반 멱등 적재
+            if (pgVectorJdbcTemplate != null) {
+                return ingestToPgVector(fileName, mode, chunks, currentHash, force);
+            }
+
+            // 2) SimpleVectorStore 모드: 로컬 파일 해시 기반 멱등 적재
+            File storeFile = LiteVectorStoreConfig.resolveStoreFile(aiProperties);
+            File hashFile = new File(storeFile.getParentFile(), "policy-hash-" + cacheTag + ".txt");
+
+            if (!force && storeFile.exists() && hashFile.exists()) {
+                String savedHash =
+                        Files.readString(hashFile.toPath(), StandardCharsets.UTF_8).trim();
+                if (currentHash.equals(savedHash)) {
+                    log.info(
+                            "[ETL] Policy hash unchanged (mode={}, hash={}). Skipping re-embedding.",
+                            mode,
+                            currentHash.substring(0, 8));
+                    return new IngestionResult(true, mode, chunks.size(), currentHash);
+                }
+            }
+
+            vectorStore.add(chunks);
+
+            if (vectorStore instanceof SimpleVectorStore simpleStore) {
+                if (storeFile.getParentFile() != null) {
+                    storeFile.getParentFile().mkdirs();
+                }
+                simpleStore.save(storeFile);
+                Files.writeString(hashFile.toPath(), currentHash, StandardCharsets.UTF_8);
                 log.info(
-                        "[ETL] Policy hash unchanged (mode={}, hash={}). Skipping re-embedding.",
+                        "[ETL] Saved {} chunks (mode={}) to {}",
+                        chunks.size(),
                         mode,
+                        storeFile.getPath());
+            }
+
+            return new IngestionResult(false, mode, chunks.size(), currentHash);
+        } finally {
+            reindexLock.unlock();
+        }
+    }
+
+    private IngestionResult ingestToPgVector(
+            String docId, String mode, List<Document> chunks, String currentHash, boolean force) {
+        pgVectorJdbcTemplate.execute(
+                """
+                CREATE TABLE IF NOT EXISTS policy_ingestion_log (
+                    doc_id VARCHAR(255) PRIMARY KEY,
+                    content_hash VARCHAR(64) NOT NULL,
+                    chunk_count INT NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+                """);
+
+        if (!force) {
+            List<String> existing =
+                    pgVectorJdbcTemplate.query(
+                            "SELECT content_hash FROM policy_ingestion_log WHERE doc_id = ?",
+                            (rs, rowNum) -> rs.getString("content_hash"),
+                            docId);
+            if (!existing.isEmpty() && currentHash.equals(existing.get(0))) {
+                log.info(
+                        "[ETL][PGVECTOR] Policy hash unchanged (docId={}, hash={}). Skipping re-embedding.",
+                        docId,
                         currentHash.substring(0, 8));
                 return new IngestionResult(true, mode, chunks.size(), currentHash);
             }
         }
 
+        String tableName = aiProperties.getVectorStore().getPgvector().getTableName();
+        pgVectorJdbcTemplate.update(
+                "DELETE FROM " + tableName + " WHERE metadata->>'doc_id' = ?", docId);
+
         vectorStore.add(chunks);
 
-        if (vectorStore instanceof SimpleVectorStore simpleStore) {
-            if (storeFile.getParentFile() != null) {
-                storeFile.getParentFile().mkdirs();
-            }
-            simpleStore.save(storeFile);
-            Files.writeString(hashFile.toPath(), currentHash, StandardCharsets.UTF_8);
-            log.info(
-                    "[ETL] Saved {} chunks (mode={}) to {}",
-                    chunks.size(),
-                    mode,
-                    storeFile.getPath());
-        }
+        pgVectorJdbcTemplate.update(
+                """
+                INSERT INTO policy_ingestion_log (doc_id, content_hash, chunk_count, updated_at)
+                VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT (doc_id) DO UPDATE SET
+                    content_hash = EXCLUDED.content_hash,
+                    chunk_count = EXCLUDED.chunk_count,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                docId,
+                currentHash,
+                chunks.size());
 
+        log.info(
+                "[ETL][PGVECTOR] Upserted {} chunks into '{}' (docId={}, hash={})",
+                chunks.size(),
+                tableName,
+                docId,
+                currentHash.substring(0, 8));
         return new IngestionResult(false, mode, chunks.size(), currentHash);
     }
 
