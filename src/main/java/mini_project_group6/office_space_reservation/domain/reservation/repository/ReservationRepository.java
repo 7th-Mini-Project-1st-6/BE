@@ -89,6 +89,40 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     Optional<Reservation> findReservationForUpdate(
             @Param("reservationId") Long reservationId, @Param("memberId") Long memberId);
 
+    // 본인 예약을 제외한 회원 중복 예약 검사
+    @Query(
+            """
+        SELECT COUNT(r) > 0 FROM Reservation r
+        WHERE id(r.member) = :memberId
+        AND r.id <> :reservationId
+        AND r.status IN :statuses
+        AND r.startAt < :endAt
+        AND r.endAt > :startAt
+        """)
+    boolean existsMemberOverlapExcludingReservation(
+            @Param("memberId") Long memberId,
+            @Param("reservationId") Long reservationId,
+            @Param("startAt") LocalDateTime startAt,
+            @Param("endAt") LocalDateTime endAt,
+            @Param("statuses") List<ReservationStatus> statuses);
+
+    // 기존 예약을 제외한 공간 중복 예약 검사
+    @Query(
+            """
+        SELECT COUNT(r) > 0 FROM Reservation r
+        WHERE id(r.room) = :roomId
+        AND r.id <> :reservationId
+        AND r.status IN :statuses
+        AND r.startAt < :endAt
+        AND r.endAt > :startAt
+        """)
+    boolean existsRoomOverlapExcludingReservation(
+            @Param("roomId") Long roomId,
+            @Param("reservationId") Long reservationId,
+            @Param("startAt") LocalDateTime startAt,
+            @Param("endAt") LocalDateTime endAt,
+            @Param("statuses") List<ReservationStatus> statuses);
+
     // 노쇼 처리 대상 조회
     List<Reservation> findAllByStatusAndStartAtBefore(
             ReservationStatus status, LocalDateTime threshold);

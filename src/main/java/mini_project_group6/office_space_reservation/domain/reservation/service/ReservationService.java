@@ -8,6 +8,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationResponse;
+import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
 import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationRepository;
@@ -73,7 +74,7 @@ public class ReservationService {
 
         validateOverlap(memberId, room.getId(), startAt, endAt);
 
-        BigDecimal totalAmount = calculateAmount(member, room, startAt, endAt);
+        BigDecimal totalAmount = calculateAmount(member.getGrade(), room, startAt, endAt);
 
         Reservation reservation =
                 new Reservation(
@@ -97,7 +98,89 @@ public class ReservationService {
         return toResponse(savedReservation);
     }
 
-    // 예약 시작 전 취소 가능 여부를 검증하고 예약 상태 및 취소 시간 변경
+    // 예약 변경
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ReservationResponse updateReservation(
+            Long memberId, Long reservationId, ReservationUpdateRequest request) {
+
+        Member member =
+                memberRepository
+                        .findMemberForUpdate(memberId)
+                        .orElseThrow(
+                                () ->
+                                        new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
+
+        Reservation reservation =
+                reservationRepository
+                        .findReservationForUpdate(reservationId, memberId)
+                        .orElseThrow(
+                                () ->
+                                        new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
+
+        Long roomId = request.roomId() != null ? request.roomId() : reservation.getRoom().getId();
+
+        Room room =
+                roomRepository
+                        .findActiveRoomForUpdate(roomId)
+                        .orElseThrow(
+                                () ->
+                                        new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND, "공간을 찾을 수 없습니다."));
+
+        LocalDateTime now = LocalDateTime.now();
+
+        String title = request.title() != null ? request.title() : reservation.getTitle();
+
+        Integer attendeeCount =
+                request.attendeeCount() != null
+                        ? request.attendeeCount()
+                        : reservation.getAttendeeCount();
+
+        LocalDateTime startAt =
+                request.startAt() != null ? request.startAt() : reservation.getStartAt();
+
+        LocalDateTime endAt = request.endAt() != null ? request.endAt() : reservation.getEndAt();
+
+        validateMember(member, now);
+        validateReservationTime(room, startAt, endAt, now);
+        validateCapacity(room, attendeeCount);
+
+        validateUpdateOverlap(memberId, roomId, reservationId, startAt, endAt);
+
+        boolean scheduleChanged =
+                !roomId.equals(reservation.getRoom().getId())
+                        || !startAt.equals(reservation.getStartAt())
+                        || !endAt.equals(reservation.getEndAt());
+
+        BigDecimal totalAmount =
+                scheduleChanged
+                        ? calculateAmount(reservation.getPlanAtBooking(), room, startAt, endAt)
+                        : reservation.getTotalAmount();
+
+        if (reservation.getStatus() == ReservationStatus.CONFIRMED
+                && totalAmount.compareTo(reservation.getTotalAmount()) != 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "요금이 변경되는 확정 예약은 수정할 수 없습니다.");
+        }
+
+        try {
+            reservation.update(room, title, attendeeCount, startAt, endAt, totalAmount, now);
+
+            if (reservation.getStatus() == ReservationStatus.PENDING_PAYMENT
+                    && totalAmount.signum() == 0) {
+                reservation.confirm(now);
+            }
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+        }
+
+        reservationRepository.flush();
+
+        return toResponse(reservation);
+    }
+
+    // 예약 취소
     @Transactional
     public void cancelReservation(Long memberId, Long reservationId) {
         Reservation reservation =
@@ -233,12 +316,31 @@ public class ReservationService {
         }
     }
 
+    // 예약 변경 중복 검사
+    private void validateUpdateOverlap(
+            Long memberId,
+            Long roomId,
+            Long reservationId,
+            LocalDateTime startAt,
+            LocalDateTime endAt) {
+
+        if (reservationRepository.existsMemberOverlapExcludingReservation(
+                memberId, reservationId, startAt, endAt, OCCUPIED_STATUSES)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "해당 시간대에 이미 예약한 내역이 있습니다.");
+        }
+
+        if (reservationRepository.existsRoomOverlapExcludingReservation(
+                roomId, reservationId, startAt, endAt, OCCUPIED_STATUSES)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 예약된 공간입니다.");
+        }
+    }
+
     // 예약 요금 계산
     private BigDecimal calculateAmount(
-            Member member, Room room, LocalDateTime startAt, LocalDateTime endAt) {
+            MemberGrade grade, Room room, LocalDateTime startAt, LocalDateTime endAt) {
 
         // PRO 회원은 1인 좌석 무료
-        if (member.getGrade() == MemberGrade.PRO && room.getRoomType() == RoomType.SEAT) {
+        if (grade == MemberGrade.PRO && room.getRoomType() == RoomType.SEAT) {
 
             return BigDecimal.ZERO;
         }

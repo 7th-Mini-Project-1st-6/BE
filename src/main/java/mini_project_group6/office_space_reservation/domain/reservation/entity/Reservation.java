@@ -140,4 +140,31 @@ public class Reservation {
         this.status = ReservationStatus.CANCELLED;
         this.cancelledAt = now;
     }
+
+    // 예약 변경
+    public void update(
+            Room room,
+            String title,
+            Integer attendeeCount,
+            LocalDateTime startAt,
+            LocalDateTime endAt,
+            BigDecimal totalAmount,
+            LocalDateTime now) {
+
+        if (this.status != ReservationStatus.CONFIRMED
+                && this.status != ReservationStatus.PENDING_PAYMENT) {
+            throw new IllegalStateException("변경할 수 없는 예약 상태입니다.");
+        }
+
+        if (!now.isBefore(this.startAt)) {
+            throw new IllegalStateException("예약 시작 이후에는 변경할 수 없습니다.");
+        }
+
+        this.room = room;
+        this.title = title;
+        this.attendeeCount = attendeeCount;
+        this.startAt = startAt;
+        this.endAt = endAt;
+        this.totalAmount = totalAmount;
+    }
 }
