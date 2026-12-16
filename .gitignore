@@ -36,4 +36,8 @@ out/
 ### VS Code ###
 .vscode/
 .env
+.env.*
 .omc
+.ai-cache/
+operating-policy.md
+rag_serving_architecture_design.md
