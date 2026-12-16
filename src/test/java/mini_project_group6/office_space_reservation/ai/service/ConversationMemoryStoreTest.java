@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.MessageType;
 
 class ConversationMemoryStoreTest {
 
@@ -32,5 +33,27 @@ class ConversationMemoryStoreTest {
         store.clear("1:conv-a");
         assertThat(store.getHistory("1:conv-a")).isEmpty();
         assertThat(store.getHistory("2:conv-a")).hasSize(2);
+    }
+
+    @Test
+    void enforcesCharacterBudgetAndMessageTruncation_preservingTurnOrder() {
+        ConversationMemoryStore store = new ConversationMemoryStore();
+
+        String longAnswer = "가".repeat(900); // 600자 + "..."로 트림됨
+        for (int i = 1; i <= 6; i++) {
+            store.appendTurn("1:conv-budget", "질문" + i + "_" + "나".repeat(300), longAnswer);
+        }
+
+        List<Message> history = store.getHistory("1:conv-budget");
+        int totalChars = history.stream().mapToInt(m -> m.getText().length()).sum();
+
+        // 1) 전체 글자 수 예산(2,500자) 이내로 오래된 턴이 자동 삭제됨
+        assertThat(totalChars).isLessThanOrEqualTo(2_500);
+        // 2) 개별 답변은 603자(600 + "...") 이하로 트림됨
+        assertThat(history.get(history.size() - 1).getText().length()).isLessThanOrEqualTo(603);
+        // 3) 턴 단위로 삭제되어 항상 USER -> ASSISTANT 순서를 유지함
+        assertThat(history.size() % 2).isZero();
+        assertThat(history.get(0).getMessageType()).isEqualTo(MessageType.USER);
+        assertThat(history.get(1).getMessageType()).isEqualTo(MessageType.ASSISTANT);
     }
 }
