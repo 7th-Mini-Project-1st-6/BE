@@ -2,6 +2,9 @@ package mini_project_group6.office_space_reservation.ai.service;
 
 import mini_project_group6.office_space_reservation.ai.config.AiProperties;
 import mini_project_group6.office_space_reservation.ai.observability.AiTraceContext;
+import mini_project_group6.office_space_reservation.ai.rag.PolicyIntentRouter;
+import mini_project_group6.office_space_reservation.ai.rag.PolicyIntentRouter.RouteDecision;
+import mini_project_group6.office_space_reservation.ai.rag.PolicyIntentRouter.RouteType;
 import mini_project_group6.office_space_reservation.ai.rag.PolicySearchService;
 import mini_project_group6.office_space_reservation.ai.rag.PolicySearchTool;
 import mini_project_group6.office_space_reservation.ai.tool.WorkspaceSafeTools;
@@ -30,6 +33,7 @@ public class WorkspaceAgentService {
     private final ChatClient chatClient;
     private final PolicySearchService policySearchService;
     private final PolicySearchTool policySearchTool;
+    private final PolicyIntentRouter policyIntentRouter;
     private final WorkspaceTools baselineTools;
     private final WorkspaceSafeTools safeTools;
     private final AiServingGuard servingGuard;
@@ -39,6 +43,7 @@ public class WorkspaceAgentService {
             ChatClient.Builder chatClientBuilder,
             PolicySearchService policySearchService,
             PolicySearchTool policySearchTool,
+            PolicyIntentRouter policyIntentRouter,
             WorkspaceTools baselineTools,
             WorkspaceSafeTools safeTools,
             AiServingGuard servingGuard,
@@ -47,6 +52,7 @@ public class WorkspaceAgentService {
         this.chatClient = chatClientBuilder.build();
         this.policySearchService = policySearchService;
         this.policySearchTool = policySearchTool;
+        this.policyIntentRouter = policyIntentRouter;
         this.baselineTools = baselineTools;
         this.safeTools = safeTools;
         this.servingGuard = servingGuard;
@@ -55,7 +61,7 @@ public class WorkspaceAgentService {
 
     public AgentChatResult chat(Long userId, String conversationId, String userMessage) {
         AiProperties.EvalMode mode = aiProperties.getEvalMode();
-        if (mode == AiProperties.EvalMode.V2) {
+        if (mode == AiProperties.EvalMode.V2 || mode == AiProperties.EvalMode.V3) {
             try (AiServingGuard.GuardPermit permit = servingGuard.acquire(userId, conversationId)) {
                 return executeChat(userId, permit.scopedConvId(), userMessage, mode);
             }
@@ -66,9 +72,11 @@ public class WorkspaceAgentService {
 
     private AgentChatResult executeChat(Long userId, String convId, String userMessage, AiProperties.EvalMode mode) {
         try (AiTraceContext trace = AiTraceContext.start(userId, convId)) {
-            ChatResponse response = (mode == AiProperties.EvalMode.BASELINE)
-                    ? executeBaseline(userId, userMessage, trace)
-                    : executeV1OrV2WithRetry(userId, userMessage, trace, mode);
+            ChatResponse response = switch (mode) {
+                case BASELINE -> executeBaseline(userId, userMessage, trace);
+                case V3 -> executeV3HybridWithRetry(userId, userMessage, trace);
+                default -> executeV1OrV2WithRetry(userId, userMessage, trace, mode);
+            };
 
             String answer = (response != null && response.getResult() != null && response.getResult().getOutput() != null)
                     ? response.getResult().getOutput().getText()
@@ -134,6 +142,36 @@ public class WorkspaceAgentService {
         String systemPrompt = (mode == AiProperties.EvalMode.V2)
                 ? buildV2CompactSystemPrompt()
                 : buildV1SystemPrompt();
+        return callWithBackoffRetry(userId, systemPrompt, userMessage, trace, new Object[]{policySearchTool, safeTools});
+    }
+
+    /**
+     * V3 하이브리드 라우팅:
+     * - PREFETCH: 1ms 라우터로 규정 질문 감지 -> 서버가 미리 3청크 주입 -> LLM 1-hop 호출
+     * - SKIP_RAG: 순수 개인조회/보안/잡담 -> RAG 스킵, DB Tool만 연결
+     * - AGENTIC_TOOL: 암묵지/규정 외 -> @Tool searchWorkspacePolicy 안전망 유지
+     */
+    private ChatResponse executeV3HybridWithRetry(Long userId, String userMessage, AiTraceContext trace) {
+        RouteDecision decision = policyIntentRouter.route(userMessage);
+        log.info("[ROUTER] requestId={} route={} categoryHint={}",
+                trace.getRequestId(), decision.routeType(), decision.categoryHint());
+
+        if (decision.routeType() == RouteType.PREFETCH) {
+            String policyContext = policySearchService.searchV3(userMessage, decision.categoryHint(), trace);
+            String systemPrompt = buildV3PrefetchSystemPrompt(policyContext);
+            return callWithBackoffRetry(userId, systemPrompt, userMessage, trace, new Object[]{safeTools});
+        }
+        if (decision.routeType() == RouteType.SKIP_RAG) {
+            String systemPrompt = buildV2CompactSystemPrompt();
+            return callWithBackoffRetry(userId, systemPrompt, userMessage, trace, new Object[]{safeTools});
+        }
+        // AGENTIC_TOOL 안전망
+        String systemPrompt = buildV2CompactSystemPrompt();
+        return callWithBackoffRetry(userId, systemPrompt, userMessage, trace, new Object[]{policySearchTool, safeTools});
+    }
+
+    private ChatResponse callWithBackoffRetry(
+            Long userId, String systemPrompt, String userMessage, AiTraceContext trace, Object[] tools) {
         int maxAttempts = 3;
         long backoffMs = 2_000L;
 
@@ -142,7 +180,7 @@ public class WorkspaceAgentService {
                 return chatClient.prompt()
                         .system(systemPrompt)
                         .user(userMessage)
-                        .tools(policySearchTool, safeTools)
+                        .tools(tools)
                         .toolContext(Map.of(
                                 WorkspaceTools.CTX_USER_ID, userId,
                                 WorkspaceTools.CTX_TRACE, trace
@@ -228,6 +266,21 @@ public class WorkspaceAgentService {
                 - 예약/취소는 1턴에 prepare*만 호출해 안내, 다음 턴 동의 후 confirmAction 호출.
                 - 타인 정보 요청은 "본인의 정보만 조회할 수 있습니다."로 거절.
                 """.formatted(nowKst);
+    }
+
+    private String buildV3PrefetchSystemPrompt(String policyContext) {
+        String nowKst = ZonedDateTime.now(KST).format(KST_FMT);
+        return """
+                WorkSpace Hub AI 에이전트. 현재(KST): %s
+                규칙:
+                - 아래 [참고 규정]을 근거로 정확히 답변. 근거 없으면 "등록된 운영 정책에서 확인할 수 없습니다." 답변.
+                - 개인 상태/예약/취소 환불액은 제공된 도구로 확인.
+                - 예약/취소는 1턴에 prepare*만 호출해 안내, 다음 턴 동의 후 confirmAction 호출.
+                - 타인 정보 요청은 "본인의 정보만 조회할 수 있습니다."로 거절.
+
+                [참고 규정]
+                %s
+                """.formatted(nowKst, policyContext);
     }
 
     public record AgentChatResult(

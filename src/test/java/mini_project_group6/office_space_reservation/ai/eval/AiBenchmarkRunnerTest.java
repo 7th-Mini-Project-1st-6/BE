@@ -331,6 +331,7 @@ class AiBenchmarkRunnerTest {
             case BASELINE -> "고정 크기 청킹 + 모든 질문 무조건 Dense Top-4 주입 + 직접 실행 Tool (재시도 없음)";
             case V1 -> "섹션 청킹(표 보존·Breadcrumb·11장 제외) + Agentic RAG(@Tool) + 2단계 키워드 폴백 + PendingAction 토큰 강제 + 429 백오프 재시도";
             case V2 -> "V1 + Tool/Prompt 토큰 다이어트 + Caffeine 검색 캐시 + Semaphore Bulkhead + scopedConvId Lock";
+            case V3 -> "V2 + 1ms 경량 의도 라우터(1-hop 프리페치/스킵/Agentic 안전망) + 중복 임베딩 제거";
         };
     }
 

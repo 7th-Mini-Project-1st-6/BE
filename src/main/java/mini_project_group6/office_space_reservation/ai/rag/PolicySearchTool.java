@@ -31,8 +31,10 @@ public class PolicySearchTool {
         if (toolContext != null && toolContext.getContext().get(WorkspaceTools.CTX_TRACE) instanceof AiTraceContext t) {
             trace = t;
         }
-        return (aiProperties.getEvalMode() == AiProperties.EvalMode.V2)
-                ? policySearchService.searchV2(query, category, trace)
-                : policySearchService.searchV1(query, category, trace);
+        return switch (aiProperties.getEvalMode()) {
+            case V3 -> policySearchService.searchV3(query, category, trace);
+            case V2 -> policySearchService.searchV2(query, category, trace);
+            default -> policySearchService.searchV1(query, category, trace);
+        };
     }
 }

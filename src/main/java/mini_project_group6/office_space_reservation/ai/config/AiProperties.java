@@ -21,7 +21,8 @@ public class AiProperties {
     public enum EvalMode {
         BASELINE,
         V1,
-        V2
+        V2,
+        V3
     }
 
     @Getter

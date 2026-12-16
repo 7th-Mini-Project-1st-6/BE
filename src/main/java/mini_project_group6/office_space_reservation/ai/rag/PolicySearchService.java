@@ -74,15 +74,23 @@ public class PolicySearchService {
     }
 
     public String searchV1(String rawQuery, PolicyCategory category, AiTraceContext trace) {
-        return executeStructuredSearch(rawQuery, category, 4, false, trace);
+        return executeStructuredSearch(rawQuery, category, 4, false, false, trace);
     }
 
     public String searchV2(String rawQuery, PolicyCategory category, AiTraceContext trace) {
-        return executeStructuredSearch(rawQuery, category, 3, true, trace);
+        return executeStructuredSearch(rawQuery, category, 3, true, false, trace);
+    }
+
+    /**
+     * V3 고속 검색: V2 캐시 + topK=3 + 2차 폴백 시 임베딩 API를 다시 부르지 않고 0ms 로컬 키워드 폴백만 수행.
+     */
+    public String searchV3(String rawQuery, PolicyCategory category, AiTraceContext trace) {
+        return executeStructuredSearch(rawQuery, category, 3, true, true, trace);
     }
 
     private String executeStructuredSearch(
-            String rawQuery, PolicyCategory category, int topK, boolean useCache, AiTraceContext trace) {
+            String rawQuery, PolicyCategory category, int topK,
+            boolean useCache, boolean singleEmbedOnly, AiTraceContext trace) {
         long start = System.currentTimeMillis();
         String query = normalizeQuery(rawQuery);
         PolicyCategory cat = (category == null) ? PolicyCategory.ALL : category;
@@ -106,11 +114,12 @@ public class PolicySearchService {
             }
         }
 
-        // 1차 검색: 카테고리 필터 + threshold 0.50
+        // 1차 검색: singleEmbedOnly(V3)는 threshold 0.45로 1회 임베딩에서 최대한 회수
+        double primaryThreshold = singleEmbedOnly ? 0.45 : 0.50;
         SearchRequest.Builder reqBuilder = SearchRequest.builder()
                 .query(query)
                 .topK(topK)
-                .similarityThreshold(0.50);
+                .similarityThreshold(primaryThreshold);
         if (cat != PolicyCategory.ALL) {
             reqBuilder.filterExpression("category == '" + cat.name() + "'");
         }
@@ -118,14 +127,16 @@ public class PolicySearchService {
         List<Document> docs = safeSearch(reqBuilder.build());
         boolean fallbackUsed = false;
 
-        // 2차 폴백: 1차 결과 없으면 카테고리 필터 해제(0.45) + 키워드 매칭 병합
+        // 2차 폴백: V3는 중복 임베딩 없이 0ms 키워드 폴백만 수행
         if (docs.isEmpty()) {
             fallbackUsed = true;
-            List<Document> broadDocs = safeSearch(SearchRequest.builder()
-                    .query(query)
-                    .topK(topK)
-                    .similarityThreshold(0.45)
-                    .build());
+            List<Document> broadDocs = singleEmbedOnly
+                    ? List.of()
+                    : safeSearch(SearchRequest.builder()
+                            .query(query)
+                            .topK(topK)
+                            .similarityThreshold(0.45)
+                            .build());
             List<Document> keywordDocs = keywordFallbackSearch(query, topK);
             docs = mergeUnique(broadDocs, keywordDocs, topK);
         }
