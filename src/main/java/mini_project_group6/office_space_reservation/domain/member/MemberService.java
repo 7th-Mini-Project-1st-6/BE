@@ -57,6 +57,15 @@ public class MemberService {
         }
     }
 
+    // 아이디 찾기 (이메일과 전화번호가 일치하면 일부를 가린 아이디를 돌려준다)
+    public String findMaskedUsername(String email, String phone) {
+        return memberRepository
+                .findByEmail(normalizeEmail(email))
+                .filter(member -> isActiveWithPhone(member, phone))
+                .map(member -> mask(member.getUsername()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+    }
+
     // 회원 ID로 조회
     public Member findById(Long memberId) {
         return memberRepository
@@ -76,6 +85,12 @@ public class MemberService {
         return memberRepository.existsByUsername(username);
     }
 
+    // 탈퇴하지 않았고 전화번호가 일치하는지 확인한다. 전화번호가 없는 회원은 일치하지 않는다.
+    private static boolean isActiveWithPhone(Member member, String phone) {
+        return member.getStatus() == MemberStatus.ACTIVE
+                && normalizePhone(phone).equals(member.getPhone());
+    }
+
     // 대소문자를 구분하지 않도록 소문자로 바꾼다.
     private static String normalizeEmail(String email) {
         return email.toLowerCase(Locale.ROOT);
@@ -83,6 +98,12 @@ public class MemberService {
 
     private static String normalizePhone(String phone) {
         return phone.replace("-", "");
+    }
+
+    // 앞 두 글자만 보여 준다. 세 글자 이하면 절반만 보여 준다. 예: minji -> mi***, abc -> a**
+    private static String mask(String username) {
+        int visible = Math.min(2, username.length() / 2);
+        return username.substring(0, visible) + "*".repeat(username.length() - visible);
     }
 
     private static boolean isEmailConflict(DataIntegrityViolationException e) {

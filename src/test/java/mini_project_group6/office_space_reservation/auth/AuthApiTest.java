@@ -391,6 +391,77 @@ class AuthApiTest {
         asMemberAgain.andExpect(status().isForbidden());
     }
 
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"minji, mi***", "abcd, ab**", "abc, a**", "ab, a*", "z, *"})
+    @DisplayName("이메일과 전화번호가 일치하면 일부를 가린 아이디를 응답한다")
+    void findId(String username, String masked) throws Exception {
+        // given
+        signup(username, PASSWORD, username + "@find-id.com");
+
+        // when
+        ResultActions result = requestFindId(username + "@FIND-ID.com", "01012345678");
+
+        // then
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.username").value(masked));
+    }
+
+    @Test
+    @DisplayName("이메일과 전화번호가 일치하지 않거나 탈퇴한 회원이면 아이디 찾기에 404를 응답한다")
+    void findIdNotFound() throws Exception {
+        // given
+        String username = uniqueUsername();
+        signup(username, PASSWORD, username + "@example.com");
+        String withdrawn = uniqueUsername();
+        signup(withdrawn, PASSWORD, withdrawn + "@example.com");
+        withdraw(withdrawn);
+        String noPhone = uniqueUsername();
+        signup(noPhone, PASSWORD, noPhone + "@example.com");
+        jdbcTemplate.update("update members set phone = null where username = ?", noPhone);
+
+        // when
+        List<ResultActions> results =
+                List.of(
+                        requestFindId(username + "@example.com", "010-9999-9999"),
+                        requestFindId(uniqueUsername() + "@example.com", PHONE),
+                        requestFindId(withdrawn + "@example.com", PHONE),
+                        requestFindId(noPhone + "@example.com", PHONE));
+
+        // then
+        for (ResultActions result : results) {
+            result.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
+        }
+    }
+
+    @ParameterizedTest(name = "{2}: {0}, {1}")
+    @CsvSource({
+        "not-an-email, 010-1234-5678, email",
+        "minji@example.com, '', phone",
+        "minji@example.com, 1234, phone",
+    })
+    @DisplayName("이메일이나 전화번호 형식이 올바르지 않으면 아이디 찾기에 400을 응답한다")
+    void findIdInvalid(String email, String phone, String field) throws Exception {
+        // given: 잘못된 값은 파라미터로 받는다.
+
+        // when
+        ResultActions result = requestFindId(email, phone);
+
+        // then
+        result.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value(field));
+    }
+
+    private ResultActions requestFindId(String email, String phone) throws Exception {
+        return mockMvc.perform(
+                json(
+                        "/api/auth/find-id",
+                        "{\"email\": \"%s\", \"phone\": \"%s\"}".formatted(email, phone)));
+    }
+
+    private void withdraw(String username) {
+        jdbcTemplate.update("update members set status = 'WITHDRAWN' where username = ?", username);
+    }
+
     private static String token(ResultActions result) throws Exception {
         return JsonPath.read(body(result), "$.accessToken");
     }

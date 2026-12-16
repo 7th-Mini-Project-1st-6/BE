@@ -5,6 +5,8 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import mini_project_group6.office_space_reservation.auth.dto.FindIdRequest;
+import mini_project_group6.office_space_reservation.auth.dto.FindIdResponse;
 import mini_project_group6.office_space_reservation.auth.dto.LoginRequest;
 import mini_project_group6.office_space_reservation.auth.dto.LoginResponse;
 import mini_project_group6.office_space_reservation.domain.member.MemberService;
@@ -16,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "인증", description = "회원가입, 로그인 API")
+@Tag(name = "인증", description = "회원가입, 로그인, 계정 찾기 API")
 @SecurityRequirements // Swagger에서 토큰이 필요 없는 API로 표시한다.
 @RestController
 @RequestMapping("/api/auth")
@@ -37,5 +39,12 @@ public class AuthController {
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
+    }
+
+    @Operation(summary = "아이디 찾기", description = "이메일과 전화번호가 모두 일치하면 아이디를 일부 가려서 알려 준다.")
+    @PostMapping("/find-id")
+    public FindIdResponse findId(@Valid @RequestBody FindIdRequest request) {
+        return new FindIdResponse(
+                memberService.findMaskedUsername(request.getEmail(), request.getPhone()));
     }
 }

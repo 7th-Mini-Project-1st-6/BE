@@ -75,9 +75,12 @@ public class SecurityConfig {
                 //                 // 서버 내부의 에러 처리 요청: 막으면 원래 에러 대신 401이 나갈 수 있어 허용한다.
                 //                 .dispatcherTypeMatchers(DispatcherType.ERROR)
                 //                 .permitAll()
-                //                 // 회원가입, 로그인: 누구나
+                //                 // 회원가입, 로그인, 아이디 찾기: 누구나
                 //                 .requestMatchers(
-                //                         HttpMethod.POST, "/api/auth/signup", "/api/auth/login")
+                //                         HttpMethod.POST,
+                //                         "/api/auth/signup",
+                //                         "/api/auth/login",
+                //                         "/api/auth/find-id")
                 //                 .permitAll()
                 //                 // 회의실, 장비 조회: 로그인한 회원
                 //                 .requestMatchers(
