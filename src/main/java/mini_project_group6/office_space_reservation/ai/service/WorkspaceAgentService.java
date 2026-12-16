@@ -98,6 +98,8 @@ public class WorkspaceAgentService {
             try (AiServingGuard.GuardPermit permit = servingGuard.acquire(userId, conversationId);
                     AiTraceContext trace = AiTraceContext.start(userId, permit.scopedConvId())) {
 
+                trace.setStatusListener(ev -> sendSse(emitter, disconnected, "status", ev));
+
                 sendSse(
                         emitter,
                         disconnected,
