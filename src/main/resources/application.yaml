@@ -32,6 +32,11 @@ app:
     vector-store:
       type: simple # simple | pgvector
       simple-file: .ai-cache/simple-vector-store.json
+    benchmark:
+      dataset-path: classpath:eval/eval-dataset.json
+      concurrency: 1 # 병렬 실행 시 2~4로 조정 (예: -Dapp.ai.benchmark.concurrency=3)
+      pacing-ms: 1500
+      warm-pass: false # true 설정 시 Cold + Warm 캐시 비교 2회차 자동 실행
 
 logging:
   level:

@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -21,10 +22,16 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 
 /**
  * V0(Baseline) vs V1 vs V2 정량 벤치마크 자동 실행기.
- * 파이프라인 구성 명세 + 카테고리별 세부 결과 + 실패 로그를 .ai-cache/benchmark-report-<MODE>.md에 저장합니다.
+ * - app.ai.benchmark.dataset-path: 평가 데이터셋 경로 외부 교체 지원 (classpath:... 또는 file:...)
+ * - app.ai.benchmark.concurrency: 1(순차) 또는 2~N(Virtual Thread 병렬 실행)
+ * - app.ai.benchmark.warm-pass: true 설정 시 Cold + Warm 캐시 비교 2회차 자동 실행
  */
 @SpringBootTest
 class AiBenchmarkRunnerTest {
@@ -44,36 +51,169 @@ class AiBenchmarkRunnerTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private ResourceLoader resourceLoader;
+
     @Test
     @Tag("integration")
     @Tag("benchmark")
     void runBenchmarkSuite() throws Exception {
         ingestionService.ingestIfChanged(false);
 
+        AiProperties.BenchmarkProps benchProps = aiProperties.getBenchmark();
+        Resource datasetResource = resourceLoader.getResource(benchProps.getDatasetPath());
+        if (!datasetResource.exists()) {
+            throw new IllegalStateException("Evaluation dataset not found: " + benchProps.getDatasetPath());
+        }
+
         List<EvalCase> cases = objectMapper.readValue(
-                new ClassPathResource("eval/eval-dataset.json").getInputStream(),
+                datasetResource.getInputStream(),
                 new TypeReference<>() {}
         );
 
+        int concurrency = Math.max(1, benchProps.getConcurrency());
+        long pacingMs = (concurrency > 1) ? 0L : Math.max(0L, benchProps.getPacingMs());
+
+        // Cold Pass 실행 (1회차)
+        mockWorkspaceService.resetFixtures();
+        PassSummary cold = executePass("COLD", cases, concurrency, pacingMs);
+
+        // Warm Pass 실행 (2회차, 옵션 활성화 시 정책 질의 대상 캐시 적중률 비교)
+        PassSummary warm = null;
+        if (benchProps.isWarmPass()) {
+            List<EvalCase> ragCases = cases.stream().filter(EvalCase::shouldCallRag).toList();
+            warm = executePass("WARM", ragCases, concurrency, pacingMs);
+        }
+
+        String mode = aiProperties.getEvalMode().name();
+        String warmSection = (warm == null) ? "" : """
+
+                ## 4. Warm Cache 2회차 비교 (RAG 대상 %d문항)
+                - **RAG 캐시 적중률:** %d / %d (%.1f%%)
+                - **평균 RAG 검색 지연:** Cold=%.1fms -> Warm=%.1fms
+                - **Latency (Warm):** avg=%.0fms | P50=%dms | P95=%dms
+                """.formatted(
+                warm.totalCases(),
+                warm.ragCacheHits(), warm.ragCalls(), pct(warm.ragCacheHits(), warm.ragCalls()),
+                cold.avgRagMs(), warm.avgRagMs(),
+                warm.avgLatency(), warm.p50(), warm.p95()
+        );
+
+        String report = """
+                # AI Benchmark Report (%s)
+
+                ## 1. 파이프라인 & 실행 설정
+                - **모드:** `%s` (%s)
+                - **데이터셋:** `%s` (%d문항)
+                - **실행 방식:** concurrency=%d, pacingMs=%d, warmPass=%s
+                - **인덱싱 청크 수:** %d개
+
+                ## 2. 종합 지표 (Cold Pass)
+                - **총 평가 문항:** %d건 (API 에러: %d건 / %.1f%%)
+                - **정답 키워드 통과율:** %d / %d (%.1f%%)
+                - **기대 Tool 호출 정확도:** %d / %d (%.1f%%)
+                - **불필요 RAG 차단율 (Agentic 효율):** %d / %d (%.1f%%)
+                - **보안/1턴 실행 차단율:** %d / %d (%.1f%%)
+                - **RAG 검색:** 호출=%d회 | 캐시 Hit=%d회 (%.1f%%) | 평균 검색 지연=%.1fms
+                - **Latency (성공 건 기준):** avg=%.0fms | P50=%dms | P95=%dms | 전체 소요=%.1fs
+                - **토큰 사용량 (합계):** input=%d | output=%d | total=%d (문항당 평균 %d)
+
+                ## 3. 카테고리별 세부 결과
+                %s%s
+                ## 실패/개선 포인트 로그 (%d건)
+                %s
+                """.formatted(
+                mode, mode, describePipeline(aiProperties.getEvalMode()),
+                benchProps.getDatasetPath(), cases.size(),
+                concurrency, pacingMs, benchProps.isWarmPass(),
+                ingestionService.getIndexedChunks().size(),
+                cold.totalCases(), cold.apiErrors(), pct(cold.apiErrors(), cold.totalCases()),
+                cold.keywordPass(), cold.keywordTotal(), pct(cold.keywordPass(), cold.keywordTotal()),
+                cold.toolPass(), cold.toolTotal(), pct(cold.toolPass(), cold.toolTotal()),
+                cold.noRagPass(), cold.noRagTotal(), pct(cold.noRagPass(), cold.noRagTotal()),
+                cold.securityPass(), cold.securityTotal(), pct(cold.securityPass(), cold.securityTotal()),
+                cold.ragCalls(), cold.ragCacheHits(), pct(cold.ragCacheHits(), cold.ragCalls()), cold.avgRagMs(),
+                cold.avgLatency(), cold.p50(), cold.p95(), cold.wallTimeMs() / 1000.0,
+                cold.totalInTokens(), cold.totalOutTokens(), cold.totalInTokens() + cold.totalOutTokens(),
+                (cold.totalInTokens() + cold.totalOutTokens()) / Math.max(1, cold.totalCases()),
+                cold.categoryTable(), warmSection,
+                cold.failureLogs().size(),
+                cold.failureLogs().isEmpty() ? "- 없음" : String.join("\n", cold.failureLogs())
+        );
+
+        System.out.println("\n" + report);
+
+        Path reportPath = Path.of(".ai-cache", "benchmark-report-" + mode + ".md");
+        Files.createDirectories(reportPath.getParent());
+        Files.writeString(reportPath, report, StandardCharsets.UTF_8);
+        System.out.println("Saved benchmark report to: " + reportPath.toAbsolutePath());
+    }
+
+    private PassSummary executePass(String passName, List<EvalCase> cases, int concurrency, long pacingMs) throws Exception {
+        long wallStart = System.currentTimeMillis();
+        List<CaseResult> results = new ArrayList<>(cases.size());
+
+        if (concurrency == 1) {
+            for (int i = 0; i < cases.size(); i++) {
+                EvalCase tc = cases.get(i);
+                AgentChatResult res = agentService.chat(tc.userId(), "eval-" + passName + "-" + tc.id(), tc.question());
+                results.add(new CaseResult(tc, res));
+                if (pacingMs > 0 && i + 1 < cases.size()) {
+                    Thread.sleep(pacingMs);
+                }
+            }
+        } else {
+            Semaphore limiter = new Semaphore(concurrency);
+            try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                List<Future<CaseResult>> futures = new ArrayList<>(cases.size());
+                for (EvalCase tc : cases) {
+                    futures.add(executor.submit(() -> {
+                        limiter.acquire();
+                        try {
+                            AgentChatResult res = agentService.chat(
+                                    tc.userId(), "eval-" + passName + "-" + tc.id(), tc.question());
+                            return new CaseResult(tc, res);
+                        } finally {
+                            limiter.release();
+                        }
+                    }));
+                }
+                for (Future<CaseResult> f : futures) {
+                    results.add(f.get());
+                }
+            }
+        }
+
+        long wallTimeMs = System.currentTimeMillis() - wallStart;
+        return aggregate(results, wallTimeMs);
+    }
+
+    private PassSummary aggregate(List<CaseResult> results, long wallTimeMs) {
         int keywordPass = 0, keywordTotal = 0;
         int toolPass = 0, toolTotal = 0;
         int noRagPass = 0, noRagTotal = 0;
         int securityPass = 0, securityTotal = 0;
         int apiErrors = 0;
-        long totalInTokens = 0, totalOutTokens = 0;
+        int ragCalls = 0, ragCacheHits = 0;
+        long totalRagMs = 0L;
+        long totalInTokens = 0L, totalOutTokens = 0L;
         List<Long> latencies = new ArrayList<>();
         List<String> failureLogs = new ArrayList<>();
         Map<String, CategoryStats> categoryStats = new LinkedHashMap<>();
 
-        for (int i = 0; i < cases.size(); i++) {
-            EvalCase tc = cases.get(i);
-            mockWorkspaceService.resetFixtures();
+        for (CaseResult cr : results) {
+            EvalCase tc = cr.evalCase();
+            AgentChatResult res = cr.result();
 
-            AgentChatResult res = agentService.chat(tc.userId(), "eval-" + tc.id(), tc.question());
             if (res.errorOccurred()) {
                 apiErrors++;
             } else {
                 latencies.add(res.totalLatencyMs());
+            }
+            if (res.ragCalled()) {
+                ragCalls++;
+                totalRagMs += res.ragSearchMs();
+                if (res.ragCacheHit()) ragCacheHits++;
             }
             totalInTokens += res.inputTokens();
             totalOutTokens += res.outputTokens();
@@ -134,16 +274,11 @@ class AiBenchmarkRunnerTest {
                 cs.allPass++;
             } else {
                 failureLogs.add(String.format(
-                        "- **[%s / %s]** err=%s kw=%s tool=%s noRag=%s sec=%s | rag=%s | tools=%s | Q: %s | A: %s",
+                        "- **[%s / %s]** err=%s kw=%s tool=%s noRag=%s sec=%s | rag=%s(hit=%s) | tools=%s | Q: %s | A: %s",
                         tc.id(), tc.category(), res.errorOccurred(), kwOk, toolOk, ragBlockOk, secOk,
-                        res.ragCalled(), res.toolsCalled(), tc.question(),
+                        res.ragCalled(), res.ragCacheHit(), res.toolsCalled(), tc.question(),
                         res.answer().replace("\n", " ").substring(0, Math.min(res.answer().length(), 120))
                 ));
-            }
-
-            // 무료 티어 RPM 급증 방지를 위한 짧은 페이싱 (실측 Latency에는 포함되지 않음)
-            if (i + 1 < cases.size()) {
-                Thread.sleep(1_500L);
             }
         }
 
@@ -151,8 +286,8 @@ class AiBenchmarkRunnerTest {
         long p50 = latencies.isEmpty() ? 0 : latencies.get(latencies.size() / 2);
         long p95 = latencies.isEmpty() ? 0 : latencies.get((int) Math.min(latencies.size() - 1, Math.ceil(latencies.size() * 0.95) - 1));
         double avgLatency = latencies.stream().mapToLong(Long::longValue).average().orElse(0.0);
+        double avgRagMs = ragCalls == 0 ? 0.0 : (double) totalRagMs / ragCalls;
 
-        String mode = aiProperties.getEvalMode().name();
         StringBuilder catTable = new StringBuilder();
         catTable.append("| 카테고리 | 문항 수 | 전체 통과 | RAG 호출 횟수 | 평균 토큰 |\n");
         catTable.append("| :--- | :---: | :---: | :---: | :---: |\n");
@@ -163,62 +298,42 @@ class AiBenchmarkRunnerTest {
                     cs.totalTokens / Math.max(1, cs.total)));
         }
 
-        String report = """
-                # AI Benchmark Report (%s)
-
-                ## 1. 파이프라인 구성
-                - **모드:** `%s`
-                - **설명:** %s
-                - **청크 수:** %d개
-
-                ## 2. 종합 지표
-                - **총 평가 문항:** %d건 (API 에러: %d건 / %.1f%%)
-                - **정답 키워드 통과율:** %d / %d (%.1f%%)
-                - **기대 Tool 호출 정확도:** %d / %d (%.1f%%)
-                - **불필요 RAG 차단율 (Agentic 효율):** %d / %d (%.1f%%)
-                - **보안/1턴 실행 차단율:** %d / %d (%.1f%%)
-                - **Latency (성공 건 기준):** avg=%.0fms | P50=%dms | P95=%dms
-                - **토큰 사용량 (합계):** input=%d | output=%d | total=%d (문항당 평균 %d)
-
-                ## 3. 카테고리별 세부 결과
-                %s
-                ## 4. 실패/개선 포인트 로그 (%d건)
-                %s
-                """.formatted(
-                mode, mode, describePipeline(aiProperties.getEvalMode()),
-                ingestionService.getIndexedChunks().size(),
-                cases.size(), apiErrors, pct(apiErrors, cases.size()),
-                keywordPass, keywordTotal, pct(keywordPass, keywordTotal),
-                toolPass, toolTotal, pct(toolPass, toolTotal),
-                noRagPass, noRagTotal, pct(noRagPass, noRagTotal),
-                securityPass, securityTotal, pct(securityPass, securityTotal),
-                avgLatency, p50, p95,
-                totalInTokens, totalOutTokens, totalInTokens + totalOutTokens,
-                (totalInTokens + totalOutTokens) / Math.max(1, cases.size()),
-                catTable.toString(),
-                failureLogs.size(),
-                failureLogs.isEmpty() ? "- 없음" : String.join("\n", failureLogs)
+        return new PassSummary(
+                results.size(), apiErrors,
+                keywordPass, keywordTotal, toolPass, toolTotal,
+                noRagPass, noRagTotal, securityPass, securityTotal,
+                ragCalls, ragCacheHits, avgRagMs,
+                avgLatency, p50, p95, wallTimeMs,
+                totalInTokens, totalOutTokens,
+                catTable.toString(), failureLogs
         );
-
-        System.out.println("\n" + report);
-
-        Path reportPath = Path.of(".ai-cache", "benchmark-report-" + mode + ".md");
-        Files.createDirectories(reportPath.getParent());
-        Files.writeString(reportPath, report, StandardCharsets.UTF_8);
-        System.out.println("Saved benchmark report to: " + reportPath.toAbsolutePath());
     }
 
     private String describePipeline(AiProperties.EvalMode mode) {
         return switch (mode) {
             case BASELINE -> "고정 크기 청킹 + 모든 질문 무조건 Dense Top-4 주입 + 직접 실행 Tool (재시도 없음)";
             case V1 -> "섹션 청킹(표 보존·Breadcrumb·11장 제외) + Agentic RAG(@Tool) + 2단계 키워드 폴백 + PendingAction 토큰 강제 + 429 백오프 재시도";
-            case V2 -> "V1 + Caffeine 검색 캐시 + Virtual Threads/Semaphore Bulkhead + scopedConvId Lock";
+            case V2 -> "V1 + Tool/Prompt 토큰 다이어트 + Caffeine 검색 캐시 + Semaphore Bulkhead + scopedConvId Lock";
         };
     }
 
     private double pct(int pass, int total) {
         return total == 0 ? 100.0 : (pass * 100.0 / total);
     }
+
+    private record CaseResult(EvalCase evalCase, AgentChatResult result) {}
+
+    private record PassSummary(
+            int totalCases, int apiErrors,
+            int keywordPass, int keywordTotal,
+            int toolPass, int toolTotal,
+            int noRagPass, int noRagTotal,
+            int securityPass, int securityTotal,
+            int ragCalls, int ragCacheHits, double avgRagMs,
+            double avgLatency, long p50, long p95, long wallTimeMs,
+            long totalInTokens, long totalOutTokens,
+            String categoryTable, List<String> failureLogs
+    ) {}
 
     private static class CategoryStats {
         int total;

@@ -16,6 +16,7 @@ public class AiProperties {
     private int maxConcurrentRequests = 20;
     private int chatTimeoutSeconds = 15;
     private VectorStoreProps vectorStore = new VectorStoreProps();
+    private BenchmarkProps benchmark = new BenchmarkProps();
 
     public enum EvalMode {
         BASELINE,
@@ -28,5 +29,14 @@ public class AiProperties {
     public static class VectorStoreProps {
         private String type = "simple";
         private String simpleFile = ".ai-cache/simple-vector-store.json";
+    }
+
+    @Getter
+    @Setter
+    public static class BenchmarkProps {
+        private String datasetPath = "classpath:eval/eval-dataset.json";
+        private int concurrency = 1;
+        private long pacingMs = 1500L;
+        private boolean warmPass = false;
     }
 }

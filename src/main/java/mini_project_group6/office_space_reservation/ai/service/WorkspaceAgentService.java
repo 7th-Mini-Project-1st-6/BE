@@ -78,6 +78,7 @@ public class WorkspaceAgentService {
                     mode.name(),
                     false,
                     trace.totalLatencyMs(),
+                    trace.getRagSearchMs(),
                     trace.isRagCalled(),
                     trace.isRagCacheHit(),
                     List.copyOf(trace.getRetrievedSections()),
@@ -92,7 +93,7 @@ public class WorkspaceAgentService {
                     "ERR",
                     mode.name(),
                     true,
-                    0L, false, false, List.of(), List.of(), 0, 0
+                    0L, 0L, false, false, List.of(), List.of(), 0, 0
             );
         }
     }
@@ -209,6 +210,7 @@ public class WorkspaceAgentService {
             String evalMode,
             boolean errorOccurred,
             long totalLatencyMs,
+            long ragSearchMs,
             boolean ragCalled,
             boolean ragCacheHit,
             List<String> retrievedSections,
