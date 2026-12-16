@@ -1,12 +1,19 @@
 spring:
   application:
     name: 7th-mini-project-1-6g
+  profiles:
+    default: test # 프로필을 지정하지 않으면 H2로 실행한다.
+  jpa:
+    open-in-view: false
   config:
     import: optional:file:.env[.properties]
   threads:
     virtual:
       enabled: true
   ai:
+    # pgvector 자동 설정을 끈다. 벡터 저장소는 app.ai.vector-store 설정으로 만든다.
+    vectorstore:
+      type: none
     google:
       genai:
         api-key: ${GEMINI_API_KEY:ci-placeholder-key}
