@@ -21,6 +21,7 @@ public enum ErrorCode {
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "로그인 ID 또는 비밀번호가 올바르지 않습니다."), // 401
     MEMBER_SUSPENDED(HttpStatus.FORBIDDEN, "정지된 회원입니다."), // 403
     DUPLICATE_USERNAME(HttpStatus.CONFLICT, "이미 사용 중인 로그인 ID입니다."), // 409
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다."), // 409
 
     // 회의실·장비
     ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "회의실을 찾을 수 없습니다."), // 404
