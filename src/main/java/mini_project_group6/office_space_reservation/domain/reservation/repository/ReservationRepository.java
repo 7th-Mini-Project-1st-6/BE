@@ -124,10 +124,21 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             @Param("statuses") List<ReservationStatus> statuses);
 
     // 노쇼 처리 대상 조회
-    List<Reservation> findAllByStatusAndStartAtBefore(
-            ReservationStatus status, LocalDateTime threshold);
+    @Query(
+            """
+            SELECT r.id, r.member.memberId FROM Reservation r
+            WHERE r.status = :status
+            AND r.startAt < :threshold
+            """)
+    List<Object[]> findNoShowTargets(
+            @Param("status") ReservationStatus status, @Param("threshold") LocalDateTime threshold);
 
     // 이용 종료 처리 대상 조회
     List<Reservation> findAllByStatusAndEndAtLessThanEqual(
             ReservationStatus status, LocalDateTime threshold);
+
+    // 자동 상태 변경 시 동시 수정 방지
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Reservation r WHERE r.id = :reservationId")
+    Optional<Reservation> findByIdForUpdate(@Param("reservationId") Long reservationId);
 }

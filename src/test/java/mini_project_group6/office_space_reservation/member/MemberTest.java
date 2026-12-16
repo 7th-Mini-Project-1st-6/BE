@@ -1,0 +1,112 @@
+package mini_project_group6.office_space_reservation.member;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.time.LocalDateTime;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class MemberTest {
+
+    private Member member;
+    private LocalDateTime now;
+
+    @BeforeEach
+    void setUp() {
+        member = new Member("testuser", "password");
+        now = LocalDateTime.of(2026, 12, 16, 10, 0);
+    }
+
+    // 노쇼 횟수 누적
+    @Test
+    void recordNoShow() {
+        member.recordNoShow(now);
+
+        assertEquals(1, member.getNoShowCount());
+        assertNull(member.getSuspendedUntil());
+    }
+
+    // 노쇼 2회까지 이용 정지 없음
+    @Test
+    void noSuspensionBeforeThreeNoShows() {
+        member.recordNoShow(now);
+        member.recordNoShow(now.plusDays(1));
+
+        assertEquals(2, member.getNoShowCount());
+        assertNull(member.getSuspendedUntil());
+    }
+
+    // 노쇼 3회 누적 시 7일 이용 정지
+    @Test
+    void suspendAfterThreeNoShows() {
+        recordThreeNoShows();
+
+        assertEquals(3, member.getNoShowCount());
+        assertEquals(now.plusDays(7), member.getSuspendedUntil());
+        assertEquals(now.plusDays(7).plusMonths(1), member.getNoShowResetAt());
+    }
+
+    // 정지 기간 종료 직후에는 횟수 유지
+    @Test
+    void keepCountAfterSuspension() {
+        recordThreeNoShows();
+
+        member.resetNoShowIfNeeded(now.plusDays(7));
+
+        assertEquals(3, member.getNoShowCount());
+    }
+
+    // 초기화 시각 이전에는 횟수 유지
+    @Test
+    void cannotResetBeforeDeadline() {
+        recordThreeNoShows();
+
+        member.resetNoShowIfNeeded(member.getNoShowResetAt().minusSeconds(1));
+
+        assertEquals(3, member.getNoShowCount());
+    }
+
+    // 정지 종료 1개월 후 초기화
+    @Test
+    void resetAfterOneMonth() {
+        recordThreeNoShows();
+
+        member.resetNoShowIfNeeded(now.plusDays(7).plusMonths(1));
+
+        assertEquals(0, member.getNoShowCount());
+        assertNull(member.getSuspendedUntil());
+        assertNull(member.getNoShowResetAt());
+    }
+
+    // 초기화 전 추가 노쇼 시 정지 기간 재설정
+    @Test
+    void suspendAgainBeforeReset() {
+        recordThreeNoShows();
+
+        LocalDateTime nextNoShow = now.plusDays(10);
+        member.recordNoShow(nextNoShow);
+
+        assertEquals(4, member.getNoShowCount());
+        assertEquals(nextNoShow.plusDays(7), member.getSuspendedUntil());
+        assertEquals(nextNoShow.plusDays(7).plusMonths(1), member.getNoShowResetAt());
+    }
+
+    // 초기화 시각 이후 노쇼 발생 시 새로 누적
+    @Test
+    void recordNoShowAfterReset() {
+        recordThreeNoShows();
+
+        member.recordNoShow(member.getNoShowResetAt().plusDays(1));
+
+        assertEquals(1, member.getNoShowCount());
+        assertNull(member.getSuspendedUntil());
+        assertNull(member.getNoShowResetAt());
+    }
+
+    // 테스트용 노쇼 3회 누적
+    private void recordThreeNoShows() {
+        for (int i = 0; i < 3; i++) {
+            member.recordNoShow(now);
+        }
+    }
+}

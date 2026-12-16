@@ -244,6 +244,8 @@ public class ReservationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "활성화된 회원만 예약할 수 있습니다.");
         }
 
+        member.resetNoShowIfNeeded(now);
+
         if (member.getSuspendedUntil() != null && now.isBefore(member.getSuspendedUntil())) {
 
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "예약 이용 정지 기간입니다.");
