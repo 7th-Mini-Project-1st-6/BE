@@ -6,6 +6,7 @@ import java.util.List;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationEquipment;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationEquipmentId;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,7 +15,12 @@ public interface ReservationEquipmentRepository
         extends JpaRepository<ReservationEquipment, ReservationEquipmentId> {
 
     // 예약별 대여 장비 조회
+    @EntityGraph(attributePaths = "equipment")
     List<ReservationEquipment> findAllByReservation_Id(Long reservationId);
+
+    // 여러 예약의 대여 장비 일괄 조회
+    @EntityGraph(attributePaths = "equipment")
+    List<ReservationEquipment> findAllByReservation_IdIn(Collection<Long> reservationIds);
 
     // 동일 시간대 장비 예약 내역 조회
     @Query(

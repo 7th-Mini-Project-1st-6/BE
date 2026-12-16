@@ -5,6 +5,8 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationEquipmentResponse;
@@ -283,8 +285,24 @@ public class ReservationService {
     @Transactional(readOnly = true)
     public List<ReservationResponse> getReservations(Long memberId) {
 
-        return reservationRepository.findReservationsByMemberId(memberId).stream()
-                .map(this::toResponse)
+        List<Reservation> reservations = reservationRepository.findReservationsByMemberId(memberId);
+
+        if (reservations.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> reservationIds = reservations.stream().map(Reservation::getId).toList();
+
+        // 예약별 대여 장비 일괄 조회
+        Map<Long, List<ReservationEquipment>> equipmentMap =
+                reservationEquipmentRepository.findAllByReservation_IdIn(reservationIds).stream()
+                        .collect(Collectors.groupingBy(item -> item.getReservation().getId()));
+
+        return reservations.stream()
+                .map(reservation ->
+                        toResponse(
+                                reservation,
+                                equipmentMap.getOrDefault(reservation.getId(), List.of())))
                 .toList();
     }
 
@@ -445,10 +463,21 @@ public class ReservationService {
         return amount;
     }
 
-    // Entity → Response DTO
+    // 단일 예약 응답 변환
     private ReservationResponse toResponse(Reservation reservation) {
+
+        List<ReservationEquipment> items =
+                reservationEquipmentRepository.findAllByReservation_Id(reservation.getId());
+
+        return toResponse(reservation, items);
+    }
+
+    // Entity → Response DTO
+    private ReservationResponse toResponse(
+            Reservation reservation, List<ReservationEquipment> items) {
+
         List<ReservationEquipmentResponse> equipments =
-                reservationEquipmentRepository.findAllByReservation_Id(reservation.getId()).stream()
+                items.stream()
                         .map(item ->
                                 new ReservationEquipmentResponse(
                                         item.getEquipment().getId(),
@@ -456,6 +485,7 @@ public class ReservationService {
                                         item.getQuantity(),
                                         item.getUnitPricePer30min()))
                         .toList();
+
         return new ReservationResponse(
                 reservation.getId(),
                 reservation.getMember().getMemberId(),
