@@ -31,7 +31,7 @@ public class MemberService {
         }
 
         // 이메일 중복 확인 (대소문자를 구분하지 않도록 소문자로 저장)
-        String email = request.getEmail().toLowerCase(Locale.ROOT);
+        String email = normalizeEmail(request.getEmail());
         if (memberRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
@@ -41,7 +41,12 @@ public class MemberService {
 
         // 회원 생성 (BASIC 등급 자동 설정)
         Member member =
-                new Member(request.getUsername(), encodedPassword, request.getName(), email);
+                new Member(
+                        request.getUsername(),
+                        encodedPassword,
+                        request.getName(),
+                        email,
+                        normalizePhone(request.getPhone()));
 
         try {
             return memberRepository.saveAndFlush(member);
@@ -69,6 +74,15 @@ public class MemberService {
     // 로그인 ID 중복 확인
     public boolean existsByUsername(String username) {
         return memberRepository.existsByUsername(username);
+    }
+
+    // 대소문자를 구분하지 않도록 소문자로 바꾼다.
+    private static String normalizeEmail(String email) {
+        return email.toLowerCase(Locale.ROOT);
+    }
+
+    private static String normalizePhone(String phone) {
+        return phone.replace("-", "");
     }
 
     private static boolean isEmailConflict(DataIntegrityViolationException e) {

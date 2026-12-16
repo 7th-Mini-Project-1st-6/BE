@@ -38,6 +38,10 @@ public class Member {
 
     private String email;
 
+    // 숫자만 저장한다.
+    @Column(length = 11)
+    private String phone;
+
     // 기존 회원에게 ADMIN이 들어가지 않도록 DB 기본값을 정해 둔다.
     @Enumerated(EnumType.STRING)
     @ColumnDefault("'MEMBER'")
@@ -72,10 +76,11 @@ public class Member {
         this.noShowCount = 0;
     }
 
-    public Member(String username, String password, String name, String email) {
+    public Member(String username, String password, String name, String email, String phone) {
         this(username, password);
         this.name = name;
         this.email = email;
+        this.phone = phone;
     }
 
     public static Member createAdmin(String username, String password) {
@@ -107,6 +112,10 @@ public class Member {
 
     public String getEmail() {
         return email;
+    }
+
+    public String getPhone() {
+        return phone;
     }
 
     public MemberRole getRole() {

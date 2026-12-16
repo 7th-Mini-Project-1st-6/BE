@@ -42,6 +42,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 class AuthApiTest {
 
     private static final String PASSWORD = "password1234";
+    private static final String PHONE = "010-1234-5678";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcTemplate jdbcTemplate;
@@ -65,6 +66,7 @@ class AuthApiTest {
                 .andExpect(jsonPath("$.role").value("MEMBER"))
                 .andExpect(jsonPath("$.password").doesNotExist());
         assertThat(column("password", username)).startsWith("$2").doesNotContain(PASSWORD);
+        assertThat(column("phone", username)).isEqualTo("01012345678");
     }
 
     @Test
@@ -73,7 +75,7 @@ class AuthApiTest {
         // given
         String username = uniqueUsername();
         String body =
-                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s@example.com\", \"role\": \"ADMIN\", \"grade\": \"PRO\"}"
+                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s@example.com\", \"phone\": \"010-1234-5678\", \"role\": \"ADMIN\", \"grade\": \"PRO\"}"
                         .formatted(username, PASSWORD, username);
 
         // when
@@ -157,18 +159,22 @@ class AuthApiTest {
         "name, ''",
         "email, not-an-email",
         "email, ''",
+        "phone, ''",
+        "phone, 02-123-4567",
+        "phone, 010-1234-567a",
     })
     @DisplayName("입력값이 올바르지 않으면 400과 해당 필드를 응답한다")
     void signupInvalid(String field, String value) throws Exception {
         // given
         String username = uniqueUsername();
         String body =
-                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"%s\", \"email\": \"%s\"}"
+                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"%s\", \"email\": \"%s\", \"phone\": \"%s\"}"
                         .formatted(
                                 field.equals("username") ? value : username,
                                 field.equals("password") ? value : PASSWORD,
                                 field.equals("name") ? value : "김민지",
-                                field.equals("email") ? value : username + "@example.com");
+                                field.equals("email") ? value : username + "@example.com",
+                                field.equals("phone") ? value : PHONE);
 
         // when
         ResultActions result = mockMvc.perform(json("/api/auth/signup", body));
@@ -388,8 +394,8 @@ class AuthApiTest {
         return mockMvc.perform(
                 json(
                         "/api/auth/signup",
-                        "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s\"}"
-                                .formatted(username, password, email)));
+                        "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s\", \"phone\": \"%s\"}"
+                                .formatted(username, password, email, PHONE)));
     }
 
     private ResultActions login(String username, String password) throws Exception {
