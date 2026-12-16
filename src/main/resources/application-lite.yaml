@@ -1,0 +1,13 @@
+# Spring AI 초경량 모드 (MariaDB / PGvector / Docker 없이 GEMINI_API_KEY만으로 즉시 실행)
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration
+      - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
+      - org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration
+
+app:
+  ai:
+    vector-store:
+      type: simple

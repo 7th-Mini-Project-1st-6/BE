@@ -1,7 +1,8 @@
 # 테스트용: 설치 없이 H2 메모리 DB로 실행한다. 앱을 끄면 데이터가 사라진다.
 spring:
   datasource:
-    url: jdbc:h2:mem:office;MODE=MariaDB
+    # 동시에 실행되는 테스트가 같은 DB를 쓰지 않도록 이름을 매번 다르게 만든다.
+    url: jdbc:h2:mem:${random.uuid};MODE=MariaDB
     username: sa
     password:
   jpa:

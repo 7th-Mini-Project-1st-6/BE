@@ -5,9 +5,44 @@ spring:
     default: test # 프로필을 지정하지 않으면 H2로 실행한다.
   jpa:
     open-in-view: false
-  # AI 기능 개발 전까지 자동 설정을 끈다. 켜 두면 Gemini API 키와 임베딩 모델이 없어 앱이 시작되지 않는다.
+  config:
+    import: optional:file:.env[.properties]
+  threads:
+    virtual:
+      enabled: true
   ai:
-    model:
-      chat: none
+    # pgvector 자동 설정을 끈다. 벡터 저장소는 app.ai.vector-store 설정으로 만든다.
     vectorstore:
       type: none
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY:ci-placeholder-key}
+        chat:
+          options:
+            model: gemini-3.5-flash-lite
+            temperature: 0.2
+        embedding:
+          api-key: ${GEMINI_API_KEY:ci-placeholder-key}
+          text:
+            options:
+              model: gemini-embedding-001
+              dimensions: 768
+
+app:
+  ai:
+    eval-mode: v3 # baseline | v1 | v2 | v3
+    policy-path: file:operating-policy.md
+    max-concurrent-requests: 20
+    chat-timeout-seconds: 15
+    vector-store:
+      type: simple # simple | pgvector
+      simple-file: .ai-cache/simple-vector-store.json
+    benchmark:
+      dataset-path: classpath:eval/eval-dataset.json
+      concurrency: 1 # 병렬 실행 시 2~4로 조정 (예: -Dapp.ai.benchmark.concurrency=3)
+      pacing-ms: 1500
+      warm-pass: false # true 설정 시 Cold + Warm 캐시 비교 2회차 자동 실행
+
+logging:
+  level:
+    mini_project_group6.office_space_reservation.ai: INFO
