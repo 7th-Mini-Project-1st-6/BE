@@ -1,8 +1,14 @@
 package mini_project_group6.office_space_reservation.domain.room.service;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
+import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationRepository;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomCreateRequest;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomResponse;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomUpdateRequest;
@@ -19,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class RoomService {
 
     private final RoomRepository roomRepository;
+    private final ReservationRepository reservationRepository;
 
     // 회의실 등록
     @Transactional
@@ -101,7 +108,63 @@ public class RoomService {
     public List<RoomResponse> getAvailableRooms(
             LocalDateTime startAt, LocalDateTime endAt, Integer headCount) {
 
-        throw new UnsupportedOperationException("구현 예정");
+        validateSearchCondition(startAt, endAt, headCount);
+
+        Set<Long> reservedRoomIds =
+                new HashSet<>(
+                        reservationRepository.findReservedRoomIds(
+                                startAt,
+                                endAt,
+                                List.of(
+                                        ReservationStatus.CONFIRMED,
+                                        ReservationStatus.CHECKED_IN)));
+
+        long durationMinutes = Duration.between(startAt, endAt).toMinutes();
+
+        return roomRepository.findAllByIsActiveTrueAndCapacityGreaterThanEqual(headCount).stream()
+                .filter(room -> !reservedRoomIds.contains(room.getId()))
+                .filter(room -> room.getRoomType() == RoomType.SEAT || durationMinutes <= 300)
+                .map(this::toResponse)
+                .toList();
+    }
+
+    // 가용 회의실 검색 조건 검증
+    private void validateSearchCondition(
+            LocalDateTime startAt, LocalDateTime endAt, Integer headCount) {
+
+        if (startAt == null || endAt == null || !endAt.isAfter(startAt)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 시간이 올바르지 않습니다.");
+        }
+
+        if (headCount == null || headCount <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이용 인원은 1명 이상이어야 합니다.");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        if (!startAt.isAfter(now)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미 시작한 시간대입니다.");
+        }
+
+        if (startAt.toLocalDate().isAfter(now.toLocalDate().plusDays(14))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약은 최대 14일 전부터 가능합니다.");
+        }
+
+        if (!startAt.toLocalDate().equals(endAt.toLocalDate())
+                || startAt.toLocalTime().isBefore(LocalTime.of(9, 0))
+                || endAt.toLocalTime().isAfter(LocalTime.of(21, 0))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "운영시간은 09:00부터 21:00까지입니다.");
+        }
+
+        if (!isValidTimeUnit(startAt) || !isValidTimeUnit(endAt)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약은 30분 단위로 가능합니다.");
+        }
+    }
+
+    private boolean isValidTimeUnit(LocalDateTime dateTime) {
+        return dateTime.getMinute() % 30 == 0
+                && dateTime.getSecond() == 0
+                && dateTime.getNano() == 0;
     }
 
     // 활성화된 회의실 조회
