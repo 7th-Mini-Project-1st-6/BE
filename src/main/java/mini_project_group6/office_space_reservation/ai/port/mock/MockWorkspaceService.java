@@ -28,15 +28,15 @@ import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDto
 import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDtos.CreateBookingCommand;
 import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDtos.MemberStatusDto;
 import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDtos.PenaltyRecordDto;
-import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Service;
 
 /**
- * 초경량(lite) 개발 및 벤치마크용 인메모리 Mock 백엔드 구현체. operating-policy.md v1.2 기준(09~21시, 30분 단위, 5시간/14일 제한,
- * 24시간 전 100% 환불 등)을 반영합니다.
+ * 개발 및 벤치마크용 인메모리 Mock 백엔드 구현체. 백엔드 팀의 실제 BookingCommandPort 구현체가 등록되기 전까지 자동 fallback 빈으로 동작해 타 팀원
+ * 환경에서도 빈 누락 없이 기동됩니다.
  */
 @Service
-@Profile("lite")
+@ConditionalOnMissingBean(BookingCommandPort.class)
 public class MockWorkspaceService
         implements MemberStatusPort, ResourceQueryPort, BookingQueryPort, BookingCommandPort {
 

@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
+import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -32,6 +33,7 @@ import tools.jackson.databind.ObjectMapper;
  * app.ai.benchmark.warm-pass: true 설정 시 Cold + Warm 캐시 비교 2회차 자동 실행
  */
 @SpringBootTest
+@ActiveProfiles("lite")
 class AiBenchmarkRunnerTest {
 
     @Autowired private WorkspaceAgentService agentService;
