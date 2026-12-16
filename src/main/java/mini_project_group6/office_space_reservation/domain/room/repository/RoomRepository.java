@@ -1,9 +1,13 @@
 package mini_project_group6.office_space_reservation.domain.room.repository;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import mini_project_group6.office_space_reservation.domain.room.entity.Room;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface RoomRepository extends JpaRepository<Room, Long> {
 
@@ -18,4 +22,14 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
 
     // 활성화된 회의실 단건 조회
     Optional<Room> findByIdAndIsActiveTrue(Long id);
+
+    // 예약 시 회의실 Pessimistic Lock 적용
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+            """
+            SELECT r FROM Room r
+            WHERE r.id = :id
+            AND r.isActive = true
+            """)
+    Optional<Room> findActiveRoomForUpdate(@Param("id") Long id);
 }

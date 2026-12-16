@@ -20,6 +20,7 @@ import mini_project_group6.office_space_reservation.member.MemberRepository;
 import mini_project_group6.office_space_reservation.member.MemberStatus;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -43,12 +44,12 @@ public class ReservationService {
             List.of(ReservationStatus.CONFIRMED, ReservationStatus.CHECKED_IN);
 
     // 예약 신청
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReservationResponse createReservation(Long memberId, ReservationCreateRequest request) {
 
         Member member =
                 memberRepository
-                        .findById(memberId)
+                        .findMemberForUpdate(memberId)
                         .orElseThrow(
                                 () ->
                                         new ResponseStatusException(
@@ -56,7 +57,7 @@ public class ReservationService {
 
         Room room =
                 roomRepository
-                        .findByIdAndIsActiveTrue(request.getRoomId())
+                        .findActiveRoomForUpdate(request.getRoomId())
                         .orElseThrow(
                                 () ->
                                         new ResponseStatusException(
