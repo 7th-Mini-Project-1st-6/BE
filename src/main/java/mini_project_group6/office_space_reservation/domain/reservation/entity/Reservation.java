@@ -6,9 +6,9 @@ import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.member.Member;
+import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import mini_project_group6.office_space_reservation.domain.room.entity.Room;
-import mini_project_group6.office_space_reservation.member.Member;
-import mini_project_group6.office_space_reservation.member.MemberGrade;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 

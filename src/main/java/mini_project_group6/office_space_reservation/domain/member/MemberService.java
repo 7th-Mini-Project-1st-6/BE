@@ -1,6 +1,6 @@
-package mini_project_group6.office_space_reservation.member;
+package mini_project_group6.office_space_reservation.domain.member;
 
-import mini_project_group6.office_space_reservation.member.dto.MemberCreateRequest;
+import mini_project_group6.office_space_reservation.domain.member.dto.MemberCreateRequest;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

@@ -1,4 +1,4 @@
-package mini_project_group6.office_space_reservation.member.dto;
+package mini_project_group6.office_space_reservation.domain.member.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

@@ -1,4 +1,4 @@
-package mini_project_group6.office_space_reservation.member;
+package mini_project_group6.office_space_reservation.domain.member;
 
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
