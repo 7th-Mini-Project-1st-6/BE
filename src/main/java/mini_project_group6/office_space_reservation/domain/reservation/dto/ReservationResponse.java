@@ -2,6 +2,7 @@ package mini_project_group6.office_space_reservation.domain.reservation.dto;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
@@ -29,4 +30,5 @@ public class ReservationResponse {
     private LocalDateTime cancelledAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private List<ReservationEquipmentResponse> equipments;
 }
