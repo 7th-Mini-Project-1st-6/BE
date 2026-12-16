@@ -48,7 +48,7 @@ class AuthApiTest {
     @Autowired private JdbcTemplate jdbcTemplate;
 
     @Test
-    @DisplayName("회원가입하면 201과 일반 회원 정보를 응답하고 비밀번호는 암호화해 저장한다")
+    @DisplayName("회원가입하면 201과 토큰, 일반 회원 정보를 응답하고 비밀번호는 암호화해 저장한다")
     void signup() throws Exception {
         // given
         String username = uniqueUsername();
@@ -58,15 +58,16 @@ class AuthApiTest {
 
         // then
         result.andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").isNumber())
-                .andExpect(jsonPath("$.username").value(username))
-                .andExpect(jsonPath("$.name").value("김민지"))
-                .andExpect(jsonPath("$.email").value(username + "@example.com"))
-                .andExpect(jsonPath("$.grade").value("BASIC"))
-                .andExpect(jsonPath("$.role").value("MEMBER"))
-                .andExpect(jsonPath("$.password").doesNotExist());
+                .andExpect(jsonPath("$.member.id").isNumber())
+                .andExpect(jsonPath("$.member.username").value(username))
+                .andExpect(jsonPath("$.member.name").value("김민지"))
+                .andExpect(jsonPath("$.member.email").value(username + "@example.com"))
+                .andExpect(jsonPath("$.member.grade").value("BASIC"))
+                .andExpect(jsonPath("$.member.role").value("MEMBER"))
+                .andExpect(jsonPath("$.member.password").doesNotExist());
         assertThat(column("password", username)).startsWith("$2").doesNotContain(PASSWORD);
         assertThat(column("phone", username)).isEqualTo("01012345678");
+        call("GET", "/api/reservations", token(result)).andExpect(status().isOk());
     }
 
     @Test
@@ -388,6 +389,10 @@ class AuthApiTest {
         asMember.andExpect(status().isForbidden());
         asAdmin.andExpect(status().isNotFound());
         asMemberAgain.andExpect(status().isForbidden());
+    }
+
+    private static String token(ResultActions result) throws Exception {
+        return JsonPath.read(body(result), "$.accessToken");
     }
 
     private ResultActions signup(String username, String password, String email) throws Exception {

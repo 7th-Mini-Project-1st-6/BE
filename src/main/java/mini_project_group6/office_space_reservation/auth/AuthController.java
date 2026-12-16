@@ -9,7 +9,6 @@ import mini_project_group6.office_space_reservation.auth.dto.LoginRequest;
 import mini_project_group6.office_space_reservation.auth.dto.LoginResponse;
 import mini_project_group6.office_space_reservation.domain.member.MemberService;
 import mini_project_group6.office_space_reservation.domain.member.dto.MemberCreateRequest;
-import mini_project_group6.office_space_reservation.domain.member.dto.MemberResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,11 +26,11 @@ public class AuthController {
     private final MemberService memberService;
     private final AuthService authService;
 
-    @Operation(summary = "회원가입", description = "일반 회원으로 가입한다.")
+    @Operation(summary = "회원가입", description = "일반 회원으로 가입하고 accessToken을 발급한다.")
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    public MemberResponse signup(@Valid @RequestBody MemberCreateRequest request) {
-        return MemberResponse.from(memberService.register(request));
+    public LoginResponse signup(@Valid @RequestBody MemberCreateRequest request) {
+        return authService.signup(request);
     }
 
     @Operation(summary = "로그인", description = "accessToken을 발급한다. 다른 API는 이 토큰이 있어야 호출할 수 있다.")
