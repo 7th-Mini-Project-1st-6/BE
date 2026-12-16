@@ -1,5 +1,7 @@
 package mini_project_group6.office_space_reservation.domain.equipment.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+@Tag(name = "장비")
 @RestController
 @RequestMapping("/api/equipment")
 @RequiredArgsConstructor
@@ -18,7 +21,7 @@ public class EquipmentController {
 
     private final EquipmentService equipmentService;
 
-    // 장비 등록
+    @Operation(summary = "장비 등록", description = "삭제한 장비와 이름이 같으면 기존 장비를 새 요금과 수량으로 되살립니다.")
     @PostMapping
     public ResponseEntity<EquipmentResponse> createEquipment(
             @Valid @RequestBody EquipmentCreateRequest request) {
@@ -27,7 +30,7 @@ public class EquipmentController {
                 .body(equipmentService.createEquipment(request));
     }
 
-    // 장비 수정
+    @Operation(summary = "장비 수정", description = "보낸 값만 수정합니다.")
     @PatchMapping("/{equipmentId}")
     public ResponseEntity<EquipmentResponse> updateEquipment(
             @PathVariable Long equipmentId, @Valid @RequestBody EquipmentUpdateRequest request) {
@@ -35,7 +38,7 @@ public class EquipmentController {
         return ResponseEntity.ok(equipmentService.updateEquipment(equipmentId, request));
     }
 
-    // 장비 삭제
+    @Operation(summary = "장비 삭제")
     @DeleteMapping("/{equipmentId}")
     public ResponseEntity<Void> deleteEquipment(@PathVariable Long equipmentId) {
 
@@ -43,7 +46,7 @@ public class EquipmentController {
         return ResponseEntity.noContent().build();
     }
 
-    // 장비 목록 조회
+    @Operation(summary = "장비 목록 조회", description = "삭제한 장비는 제외합니다.")
     @GetMapping
     public ResponseEntity<List<EquipmentResponse>> getEquipmentList() {
 

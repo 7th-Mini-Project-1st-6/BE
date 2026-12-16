@@ -1,0 +1,48 @@
+package mini_project_group6.office_space_reservation.config;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class SwaggerConfigTest {
+
+    @Autowired private MockMvc mockMvc;
+
+    @Test
+    @DisplayName("로그인하지 않아도 Swagger 화면이 열린다")
+    void swaggerUi() throws Exception {
+        // given
+        String url = "/swagger-ui/index.html";
+
+        // when
+        ResultActions result = mockMvc.perform(get(url));
+
+        // then
+        result.andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("로그인하지 않아도 API 문서를 조회할 수 있고 장비 API가 포함된다")
+    void apiDocs() throws Exception {
+        // given
+        String url = "/v3/api-docs";
+
+        // when
+        ResultActions result = mockMvc.perform(get(url));
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("공유오피스 예약 API"))
+                .andExpect(jsonPath("$.paths['/api/equipment'].post.summary").value("장비 등록"));
+    }
+}
