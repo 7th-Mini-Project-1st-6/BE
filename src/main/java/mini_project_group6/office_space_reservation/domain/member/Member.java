@@ -136,4 +136,28 @@ public class Member {
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
+
+    // 노쇼 횟수 초기화
+    public void resetNoShowIfNeeded(LocalDateTime now) {
+
+        if (this.noShowResetAt != null && !now.isBefore(this.noShowResetAt)) {
+
+            this.noShowCount = 0;
+            this.suspendedUntil = null;
+            this.noShowResetAt = null;
+        }
+    }
+
+    // 노쇼 횟수 누적 및 이용 정지
+    public void recordNoShow(LocalDateTime now) {
+
+        resetNoShowIfNeeded(now);
+
+        this.noShowCount++;
+
+        if (this.noShowCount >= 3) {
+            this.suspendedUntil = now.plusDays(7);
+            this.noShowResetAt = this.suspendedUntil.plusMonths(1);
+        }
+    }
 }

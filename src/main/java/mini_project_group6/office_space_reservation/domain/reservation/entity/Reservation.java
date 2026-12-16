@@ -160,6 +160,29 @@ public class Reservation {
         this.checkedInAt = now;
     }
 
+    // 노쇼 처리
+    public boolean markNoShow(LocalDateTime now) {
+
+        if (this.status != ReservationStatus.CONFIRMED
+                || !now.isAfter(this.startAt.plusMinutes(15))) {
+            return false;
+        }
+
+        this.status = ReservationStatus.NO_SHOW;
+        return true;
+    }
+
+    // 이용 완료 처리
+    public boolean complete(LocalDateTime now) {
+
+        if (this.status != ReservationStatus.CHECKED_IN || now.isBefore(this.endAt)) {
+            return false;
+        }
+
+        this.status = ReservationStatus.COMPLETED;
+        return true;
+    }
+
     // 예약 변경
     public void update(
             Room room,
