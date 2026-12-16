@@ -68,4 +68,31 @@ public class Equipment {
         this.pricePer30min = pricePer30min;
         this.totalQuantity = totalQuantity;
     }
+
+    // 장비 정보 수정 (null인 값은 유지)
+    public void update(String name, BigDecimal pricePer30min, Integer totalQuantity) {
+        if (name != null) {
+            this.name = name;
+        }
+
+        if (pricePer30min != null) {
+            this.pricePer30min = pricePer30min;
+        }
+
+        if (totalQuantity != null) {
+            this.totalQuantity = totalQuantity;
+        }
+    }
+
+    // 장비 비활성화
+    public void deactivate() {
+        this.isActive = false;
+    }
+
+    // 비활성화된 장비를 새 요금과 수량으로 되살리기
+    public void restore(BigDecimal pricePer30min, Integer totalQuantity) {
+        this.pricePer30min = pricePer30min;
+        this.totalQuantity = totalQuantity;
+        this.isActive = true;
+    }
 }
