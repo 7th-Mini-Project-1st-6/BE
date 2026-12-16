@@ -2,10 +2,10 @@ package mini_project_group6.office_space_reservation.domain.reservation.service;
 
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.member.Member;
+import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
 import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationRepository;
-import mini_project_group6.office_space_reservation.member.Member;
-import mini_project_group6.office_space_reservation.member.MemberRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

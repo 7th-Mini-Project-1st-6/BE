@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import mini_project_group6.office_space_reservation.member.MemberGrade;
+import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

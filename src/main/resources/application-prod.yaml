@@ -7,3 +7,11 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
+
+app:
+  auth:
+    # 환경변수가 없으면 빈 값이 되어 앱이 시작되지 않는다. 뒤의 콜론을 지우면 변수 이름이 그대로 값으로 쓰인다.
+    jwt-secret: ${JWT_SECRET:} # 32바이트 이상
+    admin:
+      username: ${ADMIN_USERNAME:}
+      password: ${ADMIN_PASSWORD:}

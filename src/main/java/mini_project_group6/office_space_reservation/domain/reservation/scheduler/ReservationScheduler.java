@@ -4,11 +4,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
 import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationRepository;
 import mini_project_group6.office_space_reservation.domain.reservation.service.ReservationStatusService;
-import mini_project_group6.office_space_reservation.member.MemberRepository;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 

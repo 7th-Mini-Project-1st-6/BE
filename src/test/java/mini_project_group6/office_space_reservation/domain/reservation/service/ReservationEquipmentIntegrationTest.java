@@ -14,6 +14,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import mini_project_group6.office_space_reservation.domain.equipment.entity.Equipment;
 import mini_project_group6.office_space_reservation.domain.equipment.repository.EquipmentRepository;
+import mini_project_group6.office_space_reservation.domain.member.Member;
+import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationEquipmentRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationUpdateRequest;
@@ -25,8 +27,6 @@ import mini_project_group6.office_space_reservation.domain.reservation.repositor
 import mini_project_group6.office_space_reservation.domain.reservation.service.ReservationEquipmentService.EquipmentSelection;
 import mini_project_group6.office_space_reservation.domain.room.entity.Room;
 import mini_project_group6.office_space_reservation.domain.room.entity.RoomType;
-import mini_project_group6.office_space_reservation.member.Member;
-import mini_project_group6.office_space_reservation.member.MemberGrade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -1,4 +1,4 @@
-package mini_project_group6.office_space_reservation.member;
+package mini_project_group6.office_space_reservation.domain.member;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,11 +9,18 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
-@Table(name = "members")
+@Table(
+        name = "members",
+        uniqueConstraints =
+                @UniqueConstraint(name = Member.EMAIL_UNIQUE_KEY, columnNames = "email"))
 public class Member {
+
+    static final String EMAIL_UNIQUE_KEY = "uk_members_email";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -24,6 +31,18 @@ public class Member {
 
     @Column(nullable = false)
     private String password;
+
+    // 회원가입에서는 필수지만, 이름과 이메일 없이 만든 회원도 있어 DB에서는 빈 값을 허용한다.
+    @Column(length = 100)
+    private String name;
+
+    private String email;
+
+    // 기존 회원에게 ADMIN이 들어가지 않도록 DB 기본값을 정해 둔다.
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'MEMBER'")
+    @Column(nullable = false, length = 20)
+    private MemberRole role = MemberRole.MEMBER;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -53,6 +72,18 @@ public class Member {
         this.noShowCount = 0;
     }
 
+    public Member(String username, String password, String name, String email) {
+        this(username, password);
+        this.name = name;
+        this.email = email;
+    }
+
+    public static Member createAdmin(String username, String password) {
+        Member member = new Member(username, password);
+        member.role = MemberRole.ADMIN;
+        return member;
+    }
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
@@ -68,6 +99,18 @@ public class Member {
 
     public String getPassword() {
         return password;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public MemberRole getRole() {
+        return role;
     }
 
     public MemberGrade getGrade() {

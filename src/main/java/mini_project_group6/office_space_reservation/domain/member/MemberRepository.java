@@ -1,4 +1,4 @@
-package mini_project_group6.office_space_reservation.member;
+package mini_project_group6.office_space_reservation.domain.member;
 
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
@@ -14,6 +14,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     Optional<Member> findByUsername(String username);
 
     boolean existsByUsername(String username);
+
+    boolean existsByEmail(String email);
 
     // 예약 시 회원 Pessimistic Lock 적용
     @Lock(LockModeType.PESSIMISTIC_WRITE)
