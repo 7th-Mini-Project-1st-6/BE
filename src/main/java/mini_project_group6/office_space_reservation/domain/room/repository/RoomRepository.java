@@ -20,6 +20,9 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
     // 활성화된 회의실 목록 조회
     List<Room> findAllByIsActiveTrue();
 
+    // 활성화된 공간 중 수용 인원 조건을 충족하는 공간 조회
+    List<Room> findAllByIsActiveTrueAndCapacityGreaterThanEqual(Integer capacity);
+
     // 활성화된 회의실 단건 조회
     Optional<Room> findByIdAndIsActiveTrue(Long id);
 
