@@ -141,6 +141,25 @@ public class Reservation {
         this.cancelledAt = now;
     }
 
+    // 체크인
+    public void checkIn(LocalDateTime now) {
+
+        if (this.status != ReservationStatus.CONFIRMED) {
+            throw new IllegalStateException("확정된 예약만 체크인할 수 있습니다.");
+        }
+
+        if (now.isBefore(this.startAt)) {
+            throw new IllegalStateException("예약 시작 전에는 체크인할 수 없습니다.");
+        }
+
+        if (now.isAfter(this.startAt.plusMinutes(15))) {
+            throw new IllegalStateException("체크인 가능 시간이 지났습니다.");
+        }
+
+        this.status = ReservationStatus.CHECKED_IN;
+        this.checkedInAt = now;
+    }
+
     // 예약 변경
     public void update(
             Room room,

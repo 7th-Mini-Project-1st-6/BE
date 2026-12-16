@@ -198,6 +198,29 @@ public class ReservationService {
         }
     }
 
+    // 체크인
+    @Transactional
+    public ReservationResponse checkInReservation(Long memberId, Long reservationId) {
+
+        Reservation reservation =
+                reservationRepository
+                        .findReservationForUpdate(reservationId, memberId)
+                        .orElseThrow(
+                                () ->
+                                        new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
+
+        try {
+            reservation.checkIn(LocalDateTime.now());
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+        }
+
+        reservationRepository.flush();
+
+        return toResponse(reservation);
+    }
+
     // 본인 예약 목록 조회
     @Transactional(readOnly = true)
     public List<ReservationResponse> getReservations(Long memberId) {
