@@ -1,17 +1,16 @@
 package mini_project_group6.office_space_reservation.ai.observability;
 
-import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 
 /**
- * 요청 단위로 RAG / Tool / LLM 구간 지연시간과 메트릭을 수집해 구조화 로그로 출력합니다.
- * V0 vs V1 vs V2 벤치마킹 시 원인 진단 및 정량 비교 지표로 사용됩니다.
+ * 요청 단위로 RAG / Tool / LLM 구간 지연시간과 메트릭을 수집해 구조화 로그로 출력합니다. V0 vs V1 vs V2 벤치마킹 시 원인 진단 및 정량 비교 지표로
+ * 사용됩니다.
  */
 @Slf4j
 @Getter
@@ -47,29 +46,50 @@ public class AiTraceContext implements AutoCloseable {
         return new AiTraceContext(userId, conversationId);
     }
 
-    public void recordRagSearch(String query, String category, boolean cacheHit, boolean fallbackUsed,
-                                long elapsedMs, List<String> sections) {
+    public void recordRagSearch(
+            String query,
+            String category,
+            boolean cacheHit,
+            boolean fallbackUsed,
+            long elapsedMs,
+            List<String> sections) {
         this.ragCalled = true;
         this.ragCacheHit = this.ragCacheHit || cacheHit;
         this.ragFallbackUsed = this.ragFallbackUsed || fallbackUsed;
         this.ragSearchMs += elapsedMs;
         this.retrievedSections.addAll(sections);
-        log.info("[RAG_SEARCH] requestId={} query=\"{}\" category={} cacheHit={} fallback={} elapsedMs={} sections={}",
-                requestId, query, category, cacheHit, fallbackUsed, elapsedMs, sections);
+        log.info(
+                "[RAG_SEARCH] requestId={} query=\"{}\" category={} cacheHit={} fallback={} elapsedMs={} sections={}",
+                requestId,
+                query,
+                category,
+                cacheHit,
+                fallbackUsed,
+                elapsedMs,
+                sections);
     }
 
     public void recordToolExec(String toolName, long elapsedMs, boolean success, String errorCode) {
         this.toolsCalled.add(toolName);
-        log.info("[TOOL_EXEC] requestId={} tool={} elapsedMs={} success={} errorCode={}",
-                requestId, toolName, elapsedMs, success, errorCode);
+        log.info(
+                "[TOOL_EXEC] requestId={} tool={} elapsedMs={} success={} errorCode={}",
+                requestId,
+                toolName,
+                elapsedMs,
+                success,
+                errorCode);
     }
 
     public void recordLlmCall(long elapsedMs, int inTokens, int outTokens) {
         this.llmMs += elapsedMs;
         this.inputTokens += inTokens;
         this.outputTokens += outTokens;
-        log.info("[LLM_CALL] requestId={} llmMs={} inputTokens={} outputTokens={}",
-                requestId, elapsedMs, inTokens, outTokens);
+        log.info(
+                "[LLM_CALL] requestId={} llmMs={} inputTokens={} outputTokens={}",
+                requestId,
+                elapsedMs,
+                inTokens,
+                outTokens);
     }
 
     public void markError(String errorStatus) {
@@ -82,10 +102,20 @@ public class AiTraceContext implements AutoCloseable {
 
     @Override
     public void close() {
-        log.info("[AGENT_SUMMARY] requestId={} userId={} convId={} status={} totalMs={} ragCalled={} ragCacheHit={} ragFallback={} ragMs={} llmMs={} tools={} totalTokens={}",
-                requestId, userId, conversationId, status, totalLatencyMs(),
-                ragCalled, ragCacheHit, ragFallbackUsed, ragSearchMs, llmMs,
-                toolsCalled, inputTokens + outputTokens);
+        log.info(
+                "[AGENT_SUMMARY] requestId={} userId={} convId={} status={} totalMs={} ragCalled={} ragCacheHit={} ragFallback={} ragMs={} llmMs={} tools={} totalTokens={}",
+                requestId,
+                userId,
+                conversationId,
+                status,
+                totalLatencyMs(),
+                ragCalled,
+                ragCacheHit,
+                ragFallbackUsed,
+                ragSearchMs,
+                llmMs,
+                toolsCalled,
+                inputTokens + outputTokens);
         MDC.remove("requestId");
         MDC.remove("userId");
     }

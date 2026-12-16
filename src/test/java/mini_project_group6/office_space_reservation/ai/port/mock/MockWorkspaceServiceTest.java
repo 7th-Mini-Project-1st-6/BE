@@ -1,18 +1,16 @@
 package mini_project_group6.office_space_reservation.ai.port.mock;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
 import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDtos.BookingItemRequest;
 import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDtos.BookingResultDto;
 import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDtos.CancelPreviewDto;
 import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDtos.CreateBookingCommand;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.List;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 class MockWorkspaceServiceTest {
 
@@ -27,13 +25,13 @@ class MockWorkspaceServiceTest {
     @Test
     void proMemberGetsFreeSingleSeat_withoutDurationLimitWithinOpenHours() {
         LocalDate targetDate = LocalDate.now(KST).plusDays(3);
-        CreateBookingCommand cmd = new CreateBookingCommand(
-                "idem-pro-seat-1",
-                List.of(new BookingItemRequest(101L, 1)),
-                targetDate.atTime(9, 0),
-                targetDate.atTime(17, 0), // 8시간 (1인 좌석은 5시간 제한 없음)
-                0
-        );
+        CreateBookingCommand cmd =
+                new CreateBookingCommand(
+                        "idem-pro-seat-1",
+                        List.of(new BookingItemRequest(101L, 1)),
+                        targetDate.atTime(9, 0),
+                        targetDate.atTime(17, 0), // 8시간 (1인 좌석은 5시간 제한 없음)
+                        0);
 
         BookingResultDto result = service.createBooking(2L, cmd);
 
@@ -44,13 +42,13 @@ class MockWorkspaceServiceTest {
     @Test
     void equipmentWithoutRoomIsRejected() {
         LocalDate targetDate = LocalDate.now(KST).plusDays(3);
-        CreateBookingCommand cmd = new CreateBookingCommand(
-                "idem-gear-only",
-                List.of(new BookingItemRequest(301L, 1)),
-                targetDate.atTime(10, 0),
-                targetDate.atTime(12, 0),
-                null
-        );
+        CreateBookingCommand cmd =
+                new CreateBookingCommand(
+                        "idem-gear-only",
+                        List.of(new BookingItemRequest(301L, 1)),
+                        targetDate.atTime(10, 0),
+                        targetDate.atTime(12, 0),
+                        null);
 
         BookingResultDto result = service.createBooking(1L, cmd);
 
@@ -61,13 +59,13 @@ class MockWorkspaceServiceTest {
     @Test
     void idempotencyKeyPreventsDoubleCharge() {
         LocalDate targetDate = LocalDate.now(KST).plusDays(4);
-        CreateBookingCommand cmd = new CreateBookingCommand(
-                "idem-room-gear-1",
-                List.of(new BookingItemRequest(201L, 1), new BookingItemRequest(301L, 1)),
-                targetDate.atTime(10, 0),
-                targetDate.atTime(12, 0), // 2시간: (10,000 + 3,000) * 2 = 26,000
-                26_000
-        );
+        CreateBookingCommand cmd =
+                new CreateBookingCommand(
+                        "idem-room-gear-1",
+                        List.of(new BookingItemRequest(201L, 1), new BookingItemRequest(301L, 1)),
+                        targetDate.atTime(10, 0),
+                        targetDate.atTime(12, 0), // 2시간: (10,000 + 3,000) * 2 = 26,000
+                        26_000);
 
         BookingResultDto first = service.createBooking(1L, cmd);
         BookingResultDto second = service.createBooking(1L, cmd);
@@ -81,13 +79,13 @@ class MockWorkspaceServiceTest {
     @Test
     void suspendedUserCannotCreateBooking() {
         LocalDate targetDate = LocalDate.now(KST).plusDays(3);
-        CreateBookingCommand cmd = new CreateBookingCommand(
-                "idem-suspended",
-                List.of(new BookingItemRequest(101L, 1)),
-                targetDate.atTime(10, 0),
-                targetDate.atTime(11, 0),
-                null
-        );
+        CreateBookingCommand cmd =
+                new CreateBookingCommand(
+                        "idem-suspended",
+                        List.of(new BookingItemRequest(101L, 1)),
+                        targetDate.atTime(10, 0),
+                        targetDate.atTime(11, 0),
+                        null);
 
         BookingResultDto result = service.createBooking(3L, cmd);
 

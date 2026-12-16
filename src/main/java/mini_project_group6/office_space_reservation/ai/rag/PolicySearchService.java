@@ -2,16 +2,6 @@ package mini_project_group6.office_space_reservation.ai.rag;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import mini_project_group6.office_space_reservation.ai.etl.PolicyIngestionService;
-import mini_project_group6.office_space_reservation.ai.observability.AiTraceContext;
-import mini_project_group6.office_space_reservation.ai.port.PolicyCategory;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.document.Document;
-import org.springframework.ai.vectorstore.SearchRequest;
-import org.springframework.ai.vectorstore.VectorStore;
-import org.springframework.stereotype.Service;
-
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -19,33 +9,36 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import mini_project_group6.office_space_reservation.ai.etl.PolicyIngestionService;
+import mini_project_group6.office_space_reservation.ai.observability.AiTraceContext;
+import mini_project_group6.office_space_reservation.ai.port.PolicyCategory;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.stereotype.Service;
 
 /**
- * 정책 벡터 검색 서비스.
- * - V0 (searchBaseline): 필터·Threshold·키워드 폴백·캐시 없는 단순 Top-4 검색
- * - V1 (searchV1): 1차 카테고리 필터 Dense(0.50) -> 2차 필터 해제 Dense(0.45) + 키워드 폴백 -> NO_POLICY_FOUND
- * - V2 (searchV2): V1 + Caffeine 동기 캐시(TTL 15분) + 단기 Negative Cache(TTL 2분) + topK=3 토큰 다이어트
+ * 정책 벡터 검색 서비스. - V0 (searchBaseline): 필터·Threshold·키워드 폴백·캐시 없는 단순 Top-4 검색 - V1 (searchV1): 1차
+ * 카테고리 필터 Dense(0.50) -> 2차 필터 해제 Dense(0.45) + 키워드 폴백 -> NO_POLICY_FOUND - V2 (searchV2): V1 +
+ * Caffeine 동기 캐시(TTL 15분) + 단기 Negative Cache(TTL 2분) + topK=3 토큰 다이어트
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class PolicySearchService {
 
-    public static final String NO_POLICY_FOUND =
-            "NO_POLICY_FOUND: 등록된 운영 정책에서 확인할 수 없습니다.";
+    public static final String NO_POLICY_FOUND = "NO_POLICY_FOUND: 등록된 운영 정책에서 확인할 수 없습니다.";
 
     private final VectorStore vectorStore;
     private final PolicyIngestionService ingestionService;
 
-    private final Cache<String, CachedSearchResult> positiveCache = Caffeine.newBuilder()
-            .expireAfterWrite(Duration.ofMinutes(15))
-            .maximumSize(500)
-            .build();
+    private final Cache<String, CachedSearchResult> positiveCache =
+            Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(15)).maximumSize(500).build();
 
-    private final Cache<String, Boolean> negativeCache = Caffeine.newBuilder()
-            .expireAfterWrite(Duration.ofMinutes(2))
-            .maximumSize(200)
-            .build();
+    private final Cache<String, Boolean> negativeCache =
+            Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(2)).maximumSize(200).build();
 
     public void evictAllCache() {
         positiveCache.invalidateAll();
@@ -55,12 +48,8 @@ public class PolicySearchService {
 
     public String searchBaseline(String query, AiTraceContext trace) {
         long start = System.currentTimeMillis();
-        List<Document> docs = vectorStore.similaritySearch(
-                SearchRequest.builder()
-                        .query(query)
-                        .topK(4)
-                        .build()
-        );
+        List<Document> docs =
+                vectorStore.similaritySearch(SearchRequest.builder().query(query).topK(4).build());
         long elapsed = System.currentTimeMillis() - start;
 
         List<String> sections = extractSections(docs);
@@ -81,16 +70,18 @@ public class PolicySearchService {
         return executeStructuredSearch(rawQuery, category, 3, true, false, trace);
     }
 
-    /**
-     * V3 고속 검색: V2 캐시 + topK=3 + 2차 폴백 시 임베딩 API를 다시 부르지 않고 0ms 로컬 키워드 폴백만 수행.
-     */
+    /** V3 고속 검색: V2 캐시 + topK=3 + 2차 폴백 시 임베딩 API를 다시 부르지 않고 0ms 로컬 키워드 폴백만 수행. */
     public String searchV3(String rawQuery, PolicyCategory category, AiTraceContext trace) {
         return executeStructuredSearch(rawQuery, category, 3, true, true, trace);
     }
 
     private String executeStructuredSearch(
-            String rawQuery, PolicyCategory category, int topK,
-            boolean useCache, boolean singleEmbedOnly, AiTraceContext trace) {
+            String rawQuery,
+            PolicyCategory category,
+            int topK,
+            boolean useCache,
+            boolean singleEmbedOnly,
+            AiTraceContext trace) {
         long start = System.currentTimeMillis();
         String query = normalizeQuery(rawQuery);
         PolicyCategory cat = (category == null) ? PolicyCategory.ALL : category;
@@ -101,7 +92,8 @@ public class PolicySearchService {
             if (hit != null) {
                 long elapsed = System.currentTimeMillis() - start;
                 if (trace != null) {
-                    trace.recordRagSearch(query, cat.name(), true, hit.fallbackUsed(), elapsed, hit.sections());
+                    trace.recordRagSearch(
+                            query, cat.name(), true, hit.fallbackUsed(), elapsed, hit.sections());
                 }
                 return hit.formattedContent();
             }
@@ -116,10 +108,11 @@ public class PolicySearchService {
 
         // 1차 검색: singleEmbedOnly(V3)는 threshold 0.45로 1회 임베딩에서 최대한 회수
         double primaryThreshold = singleEmbedOnly ? 0.45 : 0.50;
-        SearchRequest.Builder reqBuilder = SearchRequest.builder()
-                .query(query)
-                .topK(topK)
-                .similarityThreshold(primaryThreshold);
+        SearchRequest.Builder reqBuilder =
+                SearchRequest.builder()
+                        .query(query)
+                        .topK(topK)
+                        .similarityThreshold(primaryThreshold);
         if (cat != PolicyCategory.ALL) {
             reqBuilder.filterExpression("category == '" + cat.name() + "'");
         }
@@ -130,13 +123,15 @@ public class PolicySearchService {
         // 2차 폴백: V3는 중복 임베딩 없이 0ms 키워드 폴백만 수행
         if (docs.isEmpty()) {
             fallbackUsed = true;
-            List<Document> broadDocs = singleEmbedOnly
-                    ? List.of()
-                    : safeSearch(SearchRequest.builder()
-                            .query(query)
-                            .topK(topK)
-                            .similarityThreshold(0.45)
-                            .build());
+            List<Document> broadDocs =
+                    singleEmbedOnly
+                            ? List.of()
+                            : safeSearch(
+                                    SearchRequest.builder()
+                                            .query(query)
+                                            .topK(topK)
+                                            .similarityThreshold(0.45)
+                                            .build());
             List<Document> keywordDocs = keywordFallbackSearch(query, topK);
             docs = mergeUnique(broadDocs, keywordDocs, topK);
         }
@@ -154,9 +149,8 @@ public class PolicySearchService {
             return NO_POLICY_FOUND;
         }
 
-        String formatted = docs.stream()
-                .map(Document::getText)
-                .collect(Collectors.joining("\n\n---\n\n"));
+        String formatted =
+                docs.stream().map(Document::getText).collect(Collectors.joining("\n\n---\n\n"));
 
         if (useCache) {
             positiveCache.put(cacheKey, new CachedSearchResult(formatted, sections, fallbackUsed));
@@ -198,14 +192,17 @@ public class PolicySearchService {
                 .toList();
     }
 
-    private List<Document> mergeUnique(List<Document> primary, List<Document> secondary, int maxCount) {
+    private List<Document> mergeUnique(
+            List<Document> primary, List<Document> secondary, int maxCount) {
         Map<String, Document> merged = new LinkedHashMap<>();
         for (Document d : primary) {
-            merged.putIfAbsent(String.valueOf(d.getMetadata().getOrDefault("section", d.getId())), d);
+            merged.putIfAbsent(
+                    String.valueOf(d.getMetadata().getOrDefault("section", d.getId())), d);
         }
         for (Document d : secondary) {
             if (merged.size() >= maxCount) break;
-            merged.putIfAbsent(String.valueOf(d.getMetadata().getOrDefault("section", d.getId())), d);
+            merged.putIfAbsent(
+                    String.valueOf(d.getMetadata().getOrDefault("section", d.getId())), d);
         }
         return new ArrayList<>(merged.values()).subList(0, Math.min(merged.size(), maxCount));
     }
@@ -221,5 +218,6 @@ public class PolicySearchService {
                 .toList();
     }
 
-    private record CachedSearchResult(String formattedContent, List<String> sections, boolean fallbackUsed) {}
+    private record CachedSearchResult(
+            String formattedContent, List<String> sections, boolean fallbackUsed) {}
 }
