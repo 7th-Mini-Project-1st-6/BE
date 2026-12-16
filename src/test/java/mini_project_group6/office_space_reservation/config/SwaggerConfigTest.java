@@ -60,6 +60,7 @@ class SwaggerConfigTest {
                 .andExpect(jsonPath("$.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/login'].post.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/api/auth/signup'].post.security").isEmpty())
-                .andExpect(jsonPath("$.paths['/api/auth/find-id'].post.security").isEmpty());
+                .andExpect(jsonPath("$.paths['/api/auth/find-id'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/auth/reset-password'].post.security").isEmpty());
     }
 }

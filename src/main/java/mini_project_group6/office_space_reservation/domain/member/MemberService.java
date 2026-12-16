@@ -66,6 +66,20 @@ public class MemberService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
     }
 
+    // 비밀번호 재설정
+    @Transactional
+    public void resetPassword(String email, String phone, String newPassword) {
+
+        // 회원을 잠그는 시간을 줄이도록 오래 걸리는 암호화를 먼저 한다.
+        String encodedPassword = passwordEncoder.encode(newPassword);
+
+        memberRepository
+                .findByEmailForUpdate(normalizeEmail(email))
+                .filter(member -> isActiveWithPhone(member, phone))
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND))
+                .changePassword(encodedPassword);
+    }
+
     // 회원 ID로 조회
     public Member findById(Long memberId) {
         return memberRepository

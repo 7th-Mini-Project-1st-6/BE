@@ -9,6 +9,7 @@ import mini_project_group6.office_space_reservation.auth.dto.FindIdRequest;
 import mini_project_group6.office_space_reservation.auth.dto.FindIdResponse;
 import mini_project_group6.office_space_reservation.auth.dto.LoginRequest;
 import mini_project_group6.office_space_reservation.auth.dto.LoginResponse;
+import mini_project_group6.office_space_reservation.auth.dto.ResetPasswordRequest;
 import mini_project_group6.office_space_reservation.domain.member.MemberService;
 import mini_project_group6.office_space_reservation.domain.member.dto.MemberCreateRequest;
 import org.springframework.http.HttpStatus;
@@ -46,5 +47,15 @@ public class AuthController {
     public FindIdResponse findId(@Valid @RequestBody FindIdRequest request) {
         return new FindIdResponse(
                 memberService.findMaskedUsername(request.getEmail(), request.getPhone()));
+    }
+
+    @Operation(
+            summary = "비밀번호 재설정",
+            description = "이메일과 전화번호가 모두 일치하면 새 비밀번호로 바꾼다. 기존 토큰은 쓸 수 없게 된다.")
+    @PostMapping("/reset-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        memberService.resetPassword(
+                request.getEmail(), request.getPhone(), request.getNewPassword());
     }
 }

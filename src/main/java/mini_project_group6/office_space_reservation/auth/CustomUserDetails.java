@@ -19,6 +19,7 @@ public class CustomUserDetails implements UserDetails {
     private final String password;
     private final MemberRole role;
     private final boolean enabled;
+    private final int tokenVersion;
 
     public CustomUserDetails(Member member) {
         this.memberId = member.getMemberId();
@@ -27,6 +28,7 @@ public class CustomUserDetails implements UserDetails {
         this.role = member.getRole();
         // 탈퇴한 회원만 막는다. 이용 정지된 회원은 로그인할 수 있고 예약만 제한된다.
         this.enabled = member.getStatus() == MemberStatus.ACTIVE;
+        this.tokenVersion = member.getTokenVersion();
     }
 
     @Override

@@ -42,7 +42,7 @@ public class AuthService {
 
     private LoginResponse toLoginResponse(Member member) {
         return new LoginResponse(
-                tokenProvider.createToken(member.getUsername()),
+                tokenProvider.createToken(member.getUsername(), member.getTokenVersion()),
                 "Bearer",
                 tokenProvider.getValiditySeconds(),
                 MemberResponse.from(member));

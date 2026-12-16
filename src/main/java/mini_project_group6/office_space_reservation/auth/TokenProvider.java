@@ -13,15 +13,19 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TokenProvider {
 
+    /** 토큰 버전을 담는 항목의 이름 */
+    public static final String VERSION_CLAIM = "ver";
+
     private final JwtEncoder jwtEncoder;
     private final AuthProperties properties;
 
-    // 로그인 ID만 넣는다. 역할과 회원 상태는 요청마다 DB에서 조회한다.
-    public String createToken(String username) {
+    // 로그인 ID와 토큰 버전만 넣는다. 역할과 회원 상태는 요청마다 DB에서 조회한다.
+    public String createToken(String username, int tokenVersion) {
         Instant now = Instant.now();
         JwtClaimsSet claims =
                 JwtClaimsSet.builder()
                         .subject(username)
+                        .claim(VERSION_CLAIM, tokenVersion)
                         .issuedAt(now)
                         .expiresAt(now.plus(properties.tokenValidity()))
                         .build();

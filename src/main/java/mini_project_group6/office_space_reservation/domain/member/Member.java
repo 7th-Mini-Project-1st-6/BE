@@ -42,6 +42,11 @@ public class Member {
     @Column(length = 11)
     private String phone;
 
+    // 비밀번호를 바꾸면 1 올린다. 토큰에 담긴 값과 다르면 그 토큰은 쓸 수 없다.
+    @ColumnDefault("0")
+    @Column(nullable = false)
+    private int tokenVersion = 0;
+
     // 기존 회원에게 ADMIN이 들어가지 않도록 DB 기본값을 정해 둔다.
     @Enumerated(EnumType.STRING)
     @ColumnDefault("'MEMBER'")
@@ -118,6 +123,10 @@ public class Member {
         return phone;
     }
 
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
     public MemberRole getRole() {
         return role;
     }
@@ -144,6 +153,12 @@ public class Member {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    // 비밀번호 변경 (기존 토큰도 함께 무효로 만든다)
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+        this.tokenVersion++;
     }
 
     // 노쇼 횟수 초기화
