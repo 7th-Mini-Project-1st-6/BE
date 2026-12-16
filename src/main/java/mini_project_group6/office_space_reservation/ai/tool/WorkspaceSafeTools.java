@@ -135,6 +135,7 @@ public class WorkspaceSafeTools {
                         trace.getRequestId(),
                         cmd,
                         summary);
+        trace.recordPreparedAction(action.token(), "CREATE_BOOKING", summary);
         record(toolContext, "prepareBooking", start, true, null);
         return new PreparedActionDto(
                 action.token(), "CREATE_BOOKING", summary, "동의 후 다음 턴에서 confirmAction 호출");
@@ -165,9 +166,24 @@ public class WorkspaceSafeTools {
                         trace.getRequestId(),
                         bookingId,
                         summary);
+        trace.recordPreparedAction(action.token(), "CANCEL_BOOKING", summary);
         record(toolContext, "prepareCancel", start, true, null);
         return new PreparedActionDto(
                 action.token(), "CANCEL_BOOKING", summary, "동의 후 다음 턴에서 confirmAction 호출");
+    }
+
+    /** 프론트엔드(Next.js) [확정] 버튼 클릭 시 LLM을 거치지 않고 토큰을 바로 확정 실행합니다. */
+    public Object confirmDirect(Long userId, String scopedConvId, String confirmationToken) {
+        ConsumeResult consumed =
+                pendingActionStore.consume(confirmationToken, userId, scopedConvId, "direct-ui");
+        if (!consumed.valid()) {
+            return new ActionErrorDto(false, consumed.errorCode(), consumed.message());
+        }
+        PendingAction action = consumed.action();
+        if (action.actionType() == PendingActionStore.ActionType.CREATE_BOOKING) {
+            return bookingCommandPort.createBooking(userId, action.bookingCommand());
+        }
+        return bookingCommandPort.cancelBooking(userId, action.token(), action.cancelBookingId());
     }
 
     @Tool(description = "[2단계] 이전 턴 발급 토큰을 사용자 동의 후 최종 실행. 같은 턴 호출 불가.")

@@ -32,6 +32,13 @@ public class AiTraceContext implements AutoCloseable {
     private int inputTokens = 0;
     private int outputTokens = 0;
     private String status = "OK";
+    private volatile PreparedActionInfo preparedAction;
+
+    public record PreparedActionInfo(String confirmationToken, String actionType, String summary) {}
+
+    public void recordPreparedAction(String token, String actionType, String summary) {
+        this.preparedAction = new PreparedActionInfo(token, actionType, summary);
+    }
 
     private AiTraceContext(Long userId, String conversationId) {
         this.requestId = UUID.randomUUID().toString().substring(0, 8);

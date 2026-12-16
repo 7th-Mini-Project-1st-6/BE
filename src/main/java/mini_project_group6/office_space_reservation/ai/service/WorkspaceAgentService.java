@@ -1,11 +1,15 @@
 package mini_project_group6.office_space_reservation.ai.service;
 
+import java.io.IOException;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import mini_project_group6.office_space_reservation.ai.config.AiProperties;
 import mini_project_group6.office_space_reservation.ai.observability.AiTraceContext;
@@ -14,12 +18,15 @@ import mini_project_group6.office_space_reservation.ai.rag.PolicyIntentRouter.Ro
 import mini_project_group6.office_space_reservation.ai.rag.PolicyIntentRouter.RouteType;
 import mini_project_group6.office_space_reservation.ai.rag.PolicySearchService;
 import mini_project_group6.office_space_reservation.ai.rag.PolicySearchTool;
+import mini_project_group6.office_space_reservation.ai.service.AiServingGuard.GuardRejectedException;
 import mini_project_group6.office_space_reservation.ai.tool.WorkspaceSafeTools;
 import mini_project_group6.office_space_reservation.ai.tool.WorkspaceTools;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @Slf4j
 @Service
@@ -36,7 +43,9 @@ public class WorkspaceAgentService {
     private final WorkspaceTools baselineTools;
     private final WorkspaceSafeTools safeTools;
     private final AiServingGuard servingGuard;
+    private final ConversationMemoryStore memoryStore;
     private final AiProperties aiProperties;
+    private final ExecutorService streamExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     public WorkspaceAgentService(
             ChatClient.Builder chatClientBuilder,
@@ -46,6 +55,7 @@ public class WorkspaceAgentService {
             WorkspaceTools baselineTools,
             WorkspaceSafeTools safeTools,
             AiServingGuard servingGuard,
+            ConversationMemoryStore memoryStore,
             AiProperties aiProperties) {
         this.chatClient = chatClientBuilder.build();
         this.policySearchService = policySearchService;
@@ -54,6 +64,7 @@ public class WorkspaceAgentService {
         this.baselineTools = baselineTools;
         this.safeTools = safeTools;
         this.servingGuard = servingGuard;
+        this.memoryStore = memoryStore;
         this.aiProperties = aiProperties;
     }
 
@@ -69,14 +80,159 @@ public class WorkspaceAgentService {
         return executeChat(userId, convId, userMessage, mode);
     }
 
+    /**
+     * SSE 비동기 스트리밍 채팅 (Java 21 Virtual Thread). 이벤트 순서: status -> token (반복) -> action_required
+     * (선택) -> done / error AiServingGuard 락·세마포어는 Virtual Thread 내부에서 획득·해제되어 스트리밍 전체 생명주기를 보호합니다.
+     */
+    public SseEmitter chatStream(Long userId, String conversationId, String userMessage) {
+        SseEmitter emitter = new SseEmitter(60_000L);
+        AtomicBoolean disconnected = new AtomicBoolean(false);
+        emitter.onTimeout(() -> {
+            disconnected.set(true);
+            emitter.complete();
+        });
+        emitter.onError(ex -> disconnected.set(true));
+        emitter.onCompletion(() -> disconnected.set(true));
+
+        streamExecutor.submit(() -> {
+            try (AiServingGuard.GuardPermit permit = servingGuard.acquire(userId, conversationId);
+                    AiTraceContext trace = AiTraceContext.start(userId, permit.scopedConvId())) {
+
+                sendSse(
+                        emitter,
+                        disconnected,
+                        "status",
+                        Map.of("stage", "ROUTING", "message", "요청을 분석하고 있습니다..."));
+
+                List<Message> history = memoryStore.getHistory(permit.scopedConvId());
+                PreparedPrompt prepared =
+                        prepareV3Prompt(userMessage, trace, emitter, disconnected);
+
+                sendSse(
+                        emitter,
+                        disconnected,
+                        "status",
+                        Map.of("stage", "GENERATING", "message", "답변을 생성하고 있습니다..."));
+
+                StringBuilder fullAnswer = new StringBuilder();
+                int inTokens = 0;
+                int outTokens = 0;
+
+                Iterable<ChatResponse> stream =
+                        chatClient
+                                .prompt()
+                                .system(prepared.systemPrompt())
+                                .messages(history)
+                                .user(userMessage)
+                                .tools(prepared.tools())
+                                .toolContext(
+                                        Map.of(
+                                                WorkspaceTools.CTX_USER_ID, userId,
+                                                WorkspaceTools.CTX_TRACE, trace))
+                                .stream()
+                                .chatResponse()
+                                .toIterable();
+
+                for (ChatResponse chunk : stream) {
+                    if (disconnected.get()) {
+                        break;
+                    }
+                    if (chunk.getResult() != null
+                            && chunk.getResult().getOutput() != null
+                            && chunk.getResult().getOutput().getText() != null) {
+                        String delta = chunk.getResult().getOutput().getText();
+                        if (!delta.isEmpty()) {
+                            fullAnswer.append(delta);
+                            sendSse(emitter, disconnected, "token", Map.of("delta", delta));
+                        }
+                    }
+                    if (chunk.getMetadata() != null && chunk.getMetadata().getUsage() != null) {
+                        Usage u = chunk.getMetadata().getUsage();
+                        if (u.getPromptTokens() != null && u.getPromptTokens() > 0) {
+                            inTokens = u.getPromptTokens();
+                        }
+                        if (u.getCompletionTokens() != null && u.getCompletionTokens() > 0) {
+                            outTokens = u.getCompletionTokens();
+                        }
+                    }
+                }
+
+                if (!fullAnswer.isEmpty()) {
+                    memoryStore.appendTurn(
+                            permit.scopedConvId(), userMessage, fullAnswer.toString());
+                }
+                trace.recordLlmCall(
+                        trace.totalLatencyMs() - trace.getRagSearchMs(), inTokens, outTokens);
+
+                if (trace.getPreparedAction() != null) {
+                    sendSse(emitter, disconnected, "action_required", trace.getPreparedAction());
+                }
+
+                sendSse(
+                        emitter,
+                        disconnected,
+                        "done",
+                        Map.of(
+                                "requestId", trace.getRequestId(),
+                                "latencyMs", trace.totalLatencyMs(),
+                                "ragCalled", trace.isRagCalled(),
+                                "ragCacheHit", trace.isRagCacheHit(),
+                                "toolsCalled", List.copyOf(trace.getToolsCalled()),
+                                "totalTokens", inTokens + outTokens));
+                if (!disconnected.get()) {
+                    emitter.complete();
+                }
+            } catch (GuardRejectedException ge) {
+                sendSse(
+                        emitter,
+                        disconnected,
+                        "error",
+                        Map.of(
+                                "httpStatus", ge.getHttpStatus(),
+                                "errorCode", ge.getErrorCode(),
+                                "message", ge.getMessage()));
+                safeComplete(emitter, disconnected);
+            } catch (Exception e) {
+                log.error(
+                        "[SSE_ERROR] userId={} convId={} msg={}",
+                        userId,
+                        conversationId,
+                        e.getMessage(),
+                        e);
+                sendSse(
+                        emitter,
+                        disconnected,
+                        "error",
+                        Map.of(
+                                "errorCode", "STREAM_FAILED",
+                                "message", "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."));
+                safeComplete(emitter, disconnected);
+            }
+        });
+
+        return emitter;
+    }
+
+    public Object confirmDirectAction(Long userId, String conversationId, String token) {
+        String scopedConvId = servingGuard.scopeConversationId(userId, conversationId);
+        return safeTools.confirmDirect(userId, scopedConvId, token);
+    }
+
+    public void clearConversation(Long userId, String conversationId) {
+        String scopedConvId = servingGuard.scopeConversationId(userId, conversationId);
+        memoryStore.clear(scopedConvId);
+    }
+
     private AgentChatResult executeChat(
             Long userId, String convId, String userMessage, AiProperties.EvalMode mode) {
         try (AiTraceContext trace = AiTraceContext.start(userId, convId)) {
+            List<Message> history = memoryStore.getHistory(convId);
             ChatResponse response =
                     switch (mode) {
-                        case BASELINE -> executeBaseline(userId, userMessage, trace);
-                        case V3 -> executeV3HybridWithRetry(userId, userMessage, trace);
-                        default -> executeV1OrV2WithRetry(userId, userMessage, trace, mode);
+                        case BASELINE -> executeBaseline(userId, history, userMessage, trace);
+                        case V3 -> executeV3HybridWithRetry(userId, history, userMessage, trace);
+                        default ->
+                                executeV1OrV2WithRetry(userId, history, userMessage, trace, mode);
                     };
 
             String answer =
@@ -85,6 +241,8 @@ public class WorkspaceAgentService {
                                     && response.getResult().getOutput() != null)
                             ? response.getResult().getOutput().getText()
                             : "응답을 생성하지 못했습니다.";
+
+            memoryStore.appendTurn(convId, userMessage, answer);
 
             int inTokens = 0;
             int outTokens = 0;
@@ -135,13 +293,47 @@ public class WorkspaceAgentService {
         }
     }
 
-    private ChatResponse executeBaseline(Long userId, String userMessage, AiTraceContext trace) {
+    private PreparedPrompt prepareV3Prompt(
+            String userMessage,
+            AiTraceContext trace,
+            SseEmitter emitter,
+            AtomicBoolean disconnected) {
+        RouteDecision decision = policyIntentRouter.route(userMessage);
+        log.info(
+                "[ROUTER] requestId={} route={} categoryHint={}",
+                trace.getRequestId(),
+                decision.routeType(),
+                decision.categoryHint());
+
+        if (decision.routeType() == RouteType.PREFETCH) {
+            if (emitter != null) {
+                sendSse(
+                        emitter,
+                        disconnected,
+                        "status",
+                        Map.of("stage", "SEARCHING_POLICY", "message", "운영 규정을 확인하고 있습니다..."));
+            }
+            String policyContext =
+                    policySearchService.searchV3(userMessage, decision.categoryHint(), trace);
+            return new PreparedPrompt(
+                    buildV3PrefetchSystemPrompt(policyContext), new Object[] {safeTools});
+        }
+        if (decision.routeType() == RouteType.SKIP_RAG) {
+            return new PreparedPrompt(buildV2CompactSystemPrompt(), new Object[] {safeTools});
+        }
+        return new PreparedPrompt(
+                buildV2CompactSystemPrompt(), new Object[] {policySearchTool, safeTools});
+    }
+
+    private ChatResponse executeBaseline(
+            Long userId, List<Message> history, String userMessage, AiTraceContext trace) {
         String policyContext = policySearchService.searchBaseline(userMessage, trace);
         String systemPrompt = buildBaselineSystemPrompt(policyContext);
 
         return chatClient
                 .prompt()
                 .system(systemPrompt)
+                .messages(history)
                 .user(userMessage)
                 .tools(baselineTools)
                 .toolContext(
@@ -152,12 +344,12 @@ public class WorkspaceAgentService {
                 .chatResponse();
     }
 
-    /**
-     * V1 Agentic RAG 실행 + 429/503 일시 장애 지수 백오프 재시도 (최대 2회: 2초 -> 4초). 쓰기 도구가 한 번이라도 호출된 턴에서는 이중 실행
-     * 방지를 위해 재시도하지 않습니다.
-     */
     private ChatResponse executeV1OrV2WithRetry(
-            Long userId, String userMessage, AiTraceContext trace, AiProperties.EvalMode mode) {
+            Long userId,
+            List<Message> history,
+            String userMessage,
+            AiTraceContext trace,
+            AiProperties.EvalMode mode) {
         String systemPrompt =
                 (mode == AiProperties.EvalMode.V2)
                         ? buildV2CompactSystemPrompt()
@@ -165,50 +357,23 @@ public class WorkspaceAgentService {
         return callWithBackoffRetry(
                 userId,
                 systemPrompt,
+                history,
                 userMessage,
                 trace,
                 new Object[] {policySearchTool, safeTools});
     }
 
-    /**
-     * V3 하이브리드 라우팅: - PREFETCH: 1ms 라우터로 규정 질문 감지 -> 서버가 미리 3청크 주입 -> LLM 1-hop 호출 - SKIP_RAG: 순수
-     * 개인조회/보안/잡담 -> RAG 스킵, DB Tool만 연결 - AGENTIC_TOOL: 암묵지/규정 외 -> @Tool searchWorkspacePolicy 안전망
-     * 유지
-     */
     private ChatResponse executeV3HybridWithRetry(
-            Long userId, String userMessage, AiTraceContext trace) {
-        RouteDecision decision = policyIntentRouter.route(userMessage);
-        log.info(
-                "[ROUTER] requestId={} route={} categoryHint={}",
-                trace.getRequestId(),
-                decision.routeType(),
-                decision.categoryHint());
-
-        if (decision.routeType() == RouteType.PREFETCH) {
-            String policyContext =
-                    policySearchService.searchV3(userMessage, decision.categoryHint(), trace);
-            String systemPrompt = buildV3PrefetchSystemPrompt(policyContext);
-            return callWithBackoffRetry(
-                    userId, systemPrompt, userMessage, trace, new Object[] {safeTools});
-        }
-        if (decision.routeType() == RouteType.SKIP_RAG) {
-            String systemPrompt = buildV2CompactSystemPrompt();
-            return callWithBackoffRetry(
-                    userId, systemPrompt, userMessage, trace, new Object[] {safeTools});
-        }
-        // AGENTIC_TOOL 안전망
-        String systemPrompt = buildV2CompactSystemPrompt();
+            Long userId, List<Message> history, String userMessage, AiTraceContext trace) {
+        PreparedPrompt prepared = prepareV3Prompt(userMessage, trace, null, null);
         return callWithBackoffRetry(
-                userId,
-                systemPrompt,
-                userMessage,
-                trace,
-                new Object[] {policySearchTool, safeTools});
+                userId, prepared.systemPrompt(), history, userMessage, trace, prepared.tools());
     }
 
     private ChatResponse callWithBackoffRetry(
             Long userId,
             String systemPrompt,
+            List<Message> history,
             String userMessage,
             AiTraceContext trace,
             Object[] tools) {
@@ -220,6 +385,7 @@ public class WorkspaceAgentService {
                 return chatClient
                         .prompt()
                         .system(systemPrompt)
+                        .messages(history)
                         .user(userMessage)
                         .tools(tools)
                         .toolContext(
@@ -253,16 +419,43 @@ public class WorkspaceAgentService {
         Throwable cur = e;
         while (cur != null) {
             String msg = cur.getMessage();
-            if (msg != null
-                    && (msg.contains("429")
-                            || msg.contains("RESOURCE_EXHAUSTED")
-                            || msg.contains("503")
-                            || msg.contains("UNAVAILABLE"))) {
-                return true;
+            if (msg != null) {
+                // 일일 한도(PerDay) 초과는 재시도해도 회복되지 않으므로 즉시 실패(Fail-Fast)
+                if (msg.contains("PerDay") || msg.contains("per day")) {
+                    return false;
+                }
+                if (msg.contains("429")
+                        || msg.contains("RESOURCE_EXHAUSTED")
+                        || msg.contains("503")
+                        || msg.contains("UNAVAILABLE")) {
+                    return true;
+                }
             }
             cur = cur.getCause();
         }
         return false;
+    }
+
+    private void sendSse(
+            SseEmitter emitter, AtomicBoolean disconnected, String eventName, Object data) {
+        if (disconnected == null || disconnected.get()) {
+            return;
+        }
+        try {
+            emitter.send(SseEmitter.event().name(eventName).data(data));
+        } catch (IOException | IllegalStateException e) {
+            disconnected.set(true);
+        }
+    }
+
+    private void safeComplete(SseEmitter emitter, AtomicBoolean disconnected) {
+        if (!disconnected.get()) {
+            try {
+                emitter.complete();
+            } catch (Exception ignored) {
+                // already completed
+            }
+        }
     }
 
     private void sleepQuietly(long ms) {
@@ -336,6 +529,8 @@ public class WorkspaceAgentService {
         """
                 .formatted(nowKst, policyContext);
     }
+
+    private record PreparedPrompt(String systemPrompt, Object[] tools) {}
 
     public record AgentChatResult(
             String answer,
