@@ -1,6 +1,8 @@
 package mini_project_group6.office_space_reservation.member;
 
 import jakarta.persistence.LockModeType;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -17,4 +19,12 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM Member m WHERE id(m) = :id")
     Optional<Member> findMemberForUpdate(@Param("id") Long id);
+
+    // 노쇼 횟수 초기화 대상 조회
+    @Query(
+            """
+            SELECT m.memberId FROM Member m
+            WHERE m.noShowResetAt <= :now
+            """)
+    List<Long> findNoShowResetMemberIds(@Param("now") LocalDateTime now);
 }
