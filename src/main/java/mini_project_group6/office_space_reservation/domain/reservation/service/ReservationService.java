@@ -51,18 +51,16 @@ public class ReservationService {
         Member member =
                 memberRepository
                         .findMemberForUpdate(memberId)
-                        .orElseThrow(
-                                () ->
-                                        new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
 
         Room room =
                 roomRepository
                         .findActiveRoomForUpdate(request.getRoomId())
-                        .orElseThrow(
-                                () ->
-                                        new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND, "회의실을 찾을 수 없습니다."));
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "회의실을 찾을 수 없습니다."));
 
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime startAt = request.getStartAt();
@@ -106,28 +104,25 @@ public class ReservationService {
         Member member =
                 memberRepository
                         .findMemberForUpdate(memberId)
-                        .orElseThrow(
-                                () ->
-                                        new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
 
         Reservation reservation =
                 reservationRepository
                         .findReservationForUpdate(reservationId, memberId)
-                        .orElseThrow(
-                                () ->
-                                        new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
 
         Long roomId = request.roomId() != null ? request.roomId() : reservation.getRoom().getId();
 
         Room room =
                 roomRepository
                         .findActiveRoomForUpdate(roomId)
-                        .orElseThrow(
-                                () ->
-                                        new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND, "공간을 찾을 수 없습니다."));
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "공간을 찾을 수 없습니다."));
 
         LocalDateTime now = LocalDateTime.now();
 
@@ -186,10 +181,9 @@ public class ReservationService {
         Reservation reservation =
                 reservationRepository
                         .findReservationForUpdate(reservationId, memberId)
-                        .orElseThrow(
-                                () ->
-                                        new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
 
         try {
             reservation.cancel(LocalDateTime.now());
@@ -205,10 +199,9 @@ public class ReservationService {
         Reservation reservation =
                 reservationRepository
                         .findReservationForUpdate(reservationId, memberId)
-                        .orElseThrow(
-                                () ->
-                                        new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
 
         try {
             reservation.checkIn(LocalDateTime.now());
@@ -237,10 +230,9 @@ public class ReservationService {
         Reservation reservation =
                 reservationRepository
                         .findOwnedReservation(reservationId, memberId)
-                        .orElseThrow(
-                                () ->
-                                        new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
 
         return toResponse(reservation);
     }

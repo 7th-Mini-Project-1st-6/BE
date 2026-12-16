@@ -99,10 +99,9 @@ public class ReservationController {
 
         return memberRepository
                 .findByUsername(authentication.getName())
-                .orElseThrow(
-                        () ->
-                                new ResponseStatusException(
-                                        HttpStatus.UNAUTHORIZED, "인증된 회원 정보를 찾을 수 없습니다."))
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.UNAUTHORIZED, "인증된 회원 정보를 찾을 수 없습니다."))
                 .getMemberId();
     }
 }
