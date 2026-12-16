@@ -1,0 +1,128 @@
+package mini_project_group6.office_space_reservation.domain.reservation.entity;
+
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.room.entity.Room;
+import mini_project_group6.office_space_reservation.member.Member;
+import mini_project_group6.office_space_reservation.member.MemberGrade;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+@Entity
+@Table(
+        name = "reservation",
+        indexes = {
+            @Index(name = "idx_resv_room_time", columnList = "room_id, start_at, end_at"),
+            @Index(name = "idx_resv_member_start", columnList = "member_id, start_at"),
+            @Index(name = "idx_resv_status_start", columnList = "status, start_at")
+        })
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Reservation {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    // 예약 회원
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(
+            name = "member_id",
+            nullable = false,
+            foreignKey = @ForeignKey(name = "fk_resv_member"))
+    private Member member;
+
+    // 예약 공간
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "room_id", nullable = false, foreignKey = @ForeignKey(name = "fk_resv_room"))
+    private Room room;
+
+    // 예약 제목
+    @Column(length = 200)
+    private String title;
+
+    // 이용 인원
+    @Column(name = "attendee_count", nullable = false)
+    private Integer attendeeCount = 1;
+
+    // 예약 시작 및 종료 시각
+    @Column(name = "start_at", nullable = false)
+    private LocalDateTime startAt;
+
+    @Column(name = "end_at", nullable = false)
+    private LocalDateTime endAt;
+
+    // 예약 상태
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ReservationStatus status;
+
+    // 예약 신청 당시 회원 등급
+    @Enumerated(EnumType.STRING)
+    @Column(name = "plan_at_booking", nullable = false, length = 10)
+    private MemberGrade planAtBooking;
+
+    // 예약 총 이용 요금
+    @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal totalAmount;
+
+    // 예약 확정 시각
+    @Column(name = "confirmed_at")
+    private LocalDateTime confirmedAt;
+
+    // 체크인 시각
+    @Column(name = "checked_in_at")
+    private LocalDateTime checkedInAt;
+
+    // 예약 취소 시각
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
+    // 낙관적 락
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+    public Reservation(
+            Member member,
+            Room room,
+            String title,
+            Integer attendeeCount,
+            LocalDateTime startAt,
+            LocalDateTime endAt,
+            MemberGrade planAtBooking,
+            BigDecimal totalAmount) {
+
+        this.member = member;
+        this.room = room;
+        this.title = title;
+        this.attendeeCount = attendeeCount;
+        this.startAt = startAt;
+        this.endAt = endAt;
+        this.planAtBooking = planAtBooking;
+        this.totalAmount = totalAmount;
+        this.status = ReservationStatus.PENDING_PAYMENT;
+    }
+
+    // 예약 확정
+    public void confirm(LocalDateTime confirmedAt) {
+        if (this.status != ReservationStatus.PENDING_PAYMENT) {
+            throw new IllegalStateException("확정할 수 없는 예약 상태입니다.");
+        }
+
+        this.status = ReservationStatus.CONFIRMED;
+        this.confirmedAt = confirmedAt;
+    }
+}

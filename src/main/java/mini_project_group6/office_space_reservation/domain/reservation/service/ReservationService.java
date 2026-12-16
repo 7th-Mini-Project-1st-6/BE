@@ -1,0 +1,267 @@
+package mini_project_group6.office_space_reservation.domain.reservation.service;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
+import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationResponse;
+import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
+import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
+import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationRepository;
+import mini_project_group6.office_space_reservation.domain.room.entity.Room;
+import mini_project_group6.office_space_reservation.domain.room.entity.RoomType;
+import mini_project_group6.office_space_reservation.domain.room.repository.RoomRepository;
+import mini_project_group6.office_space_reservation.member.Member;
+import mini_project_group6.office_space_reservation.member.MemberGrade;
+import mini_project_group6.office_space_reservation.member.MemberRepository;
+import mini_project_group6.office_space_reservation.member.MemberStatus;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@RequiredArgsConstructor
+public class ReservationService {
+
+    private final ReservationRepository reservationRepository;
+    private final RoomRepository roomRepository;
+    private final MemberRepository memberRepository;
+
+    // 운영 시간
+    private static final LocalTime OPEN_TIME = LocalTime.of(9, 0);
+    private static final LocalTime CLOSE_TIME = LocalTime.of(21, 0);
+
+    private static final int MAX_ADVANCE_DAYS = 14; // 최대 14일
+    private static final int MAX_MEETING_MINUTES = 300; // 최대 5시간
+    private static final int RESERVATION_UNIT = 30; // 30분 단위
+
+    private static final List<ReservationStatus> OCCUPIED_STATUSES =
+            List.of(ReservationStatus.CONFIRMED, ReservationStatus.CHECKED_IN);
+
+    // 예약 신청
+    @Transactional
+    public ReservationResponse createReservation(Long memberId, ReservationCreateRequest request) {
+
+        Member member =
+                memberRepository
+                        .findById(memberId)
+                        .orElseThrow(
+                                () ->
+                                        new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
+
+        Room room =
+                roomRepository
+                        .findByIdAndIsActiveTrue(request.getRoomId())
+                        .orElseThrow(
+                                () ->
+                                        new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND, "회의실을 찾을 수 없습니다."));
+
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime startAt = request.getStartAt();
+        LocalDateTime endAt = request.getEndAt();
+
+        validateMember(member, now);
+        validateReservationTime(room, startAt, endAt, now);
+        validateCapacity(room, request.getAttendeeCount());
+
+        validateOverlap(memberId, room.getId(), startAt, endAt);
+
+        BigDecimal totalAmount = calculateAmount(member, room, startAt, endAt);
+
+        Reservation reservation =
+                new Reservation(
+                        member,
+                        room,
+                        request.getTitle(),
+                        request.getAttendeeCount(),
+                        startAt,
+                        endAt,
+                        member.getGrade(),
+                        totalAmount);
+
+        // 무료 예약은 결제 없이 확정
+        if (totalAmount.signum() == 0) {
+            reservation.confirm(now);
+        }
+
+        // 유료 예약은 PENDING_PAYMENT 상태로 저장
+        Reservation savedReservation = reservationRepository.save(reservation);
+
+        return toResponse(savedReservation);
+    }
+
+    // 본인 예약 목록 조회
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> getReservations(Long memberId) {
+
+        return reservationRepository.findReservationsByMemberId(memberId).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    // 본인 예약 상세 조회
+    @Transactional(readOnly = true)
+    public ReservationResponse getReservation(Long memberId, Long reservationId) {
+
+        Reservation reservation =
+                reservationRepository
+                        .findOwnedReservation(reservationId, memberId)
+                        .orElseThrow(
+                                () ->
+                                        new ResponseStatusException(
+                                                HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
+
+        return toResponse(reservation);
+    }
+
+    // 회원 상태 및 예약 정지 여부 검증
+    private void validateMember(Member member, LocalDateTime now) {
+
+        if (member.getStatus() != MemberStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "활성화된 회원만 예약할 수 있습니다.");
+        }
+
+        if (member.getSuspendedUntil() != null && now.isBefore(member.getSuspendedUntil())) {
+
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "예약 이용 정지 기간입니다.");
+        }
+    }
+
+    // 예약 시간 검증
+    private void validateReservationTime(
+            Room room, LocalDateTime startAt, LocalDateTime endAt, LocalDateTime now) {
+
+        if (startAt == null || endAt == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 시작 및 종료 시각을 입력해야 합니다.");
+        }
+
+        if (!endAt.isAfter(startAt)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "종료 시각은 시작 시각보다 늦어야 합니다.");
+        }
+
+        if (!startAt.isAfter(now)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미 시작한 시간대는 예약할 수 없습니다.");
+        }
+
+        if (!startAt.toLocalDate().equals(endAt.toLocalDate())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 시작일과 종료일은 같아야 합니다.");
+        }
+
+        if (startAt.toLocalDate().isAfter(now.toLocalDate().plusDays(MAX_ADVANCE_DAYS))) {
+
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약은 최대 14일 전부터 가능합니다.");
+        }
+
+        if (startAt.toLocalTime().isBefore(OPEN_TIME) || endAt.toLocalTime().isAfter(CLOSE_TIME)) {
+
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "운영시간은 09:00부터 21:00까지입니다.");
+        }
+
+        if (!isValidTimeUnit(startAt) || !isValidTimeUnit(endAt)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약은 30분 단위로 가능합니다.");
+        }
+
+        long durationMinutes = Duration.between(startAt, endAt).toMinutes();
+
+        if (durationMinutes < RESERVATION_UNIT) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "최소 예약 시간은 30분입니다.");
+        }
+
+        if (room.getRoomType() == RoomType.MEETING_ROOM && durationMinutes > MAX_MEETING_MINUTES) {
+
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "회의실은 최대 5시간까지 예약할 수 있습니다.");
+        }
+    }
+
+    // 정각 또는 30분 단위 확인
+    private boolean isValidTimeUnit(LocalDateTime dateTime) {
+
+        return dateTime.getMinute() % RESERVATION_UNIT == 0
+                && dateTime.getSecond() == 0
+                && dateTime.getNano() == 0;
+    }
+
+    // 수용 인원 검증
+    private void validateCapacity(Room room, Integer attendeeCount) {
+
+        if (attendeeCount == null || attendeeCount <= 0 || attendeeCount > room.getCapacity()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "예약 인원이 공간의 수용 가능 인원 범위를 벗어났습니다.");
+        }
+    }
+
+    // 회원 및 회의실 중복 예약 검증
+    private void validateOverlap(
+            Long memberId, Long roomId, LocalDateTime startAt, LocalDateTime endAt) {
+
+        if (reservationRepository.existsOverlappingMemberReservation(
+                memberId, startAt, endAt, OCCUPIED_STATUSES)) {
+
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "해당 시간대에 이미 예약한 내역이 있습니다.");
+        }
+
+        if (reservationRepository.existsOverlappingRoomReservation(
+                roomId, startAt, endAt, OCCUPIED_STATUSES)) {
+
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 예약된 공간입니다.");
+        }
+    }
+
+    // 예약 요금 계산
+    private BigDecimal calculateAmount(
+            Member member, Room room, LocalDateTime startAt, LocalDateTime endAt) {
+
+        // PRO 회원은 1인 좌석 무료
+        if (member.getGrade() == MemberGrade.PRO && room.getRoomType() == RoomType.SEAT) {
+
+            return BigDecimal.ZERO;
+        }
+
+        long durationMinutes = Duration.between(startAt, endAt).toMinutes();
+
+        long units = durationMinutes / RESERVATION_UNIT;
+
+        BigDecimal amount = room.getPricePer30min().multiply(BigDecimal.valueOf(units));
+
+        if (amount.signum() <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "유료 공간의 이용 요금이 올바르게 설정되지 않았습니다.");
+        }
+
+        if (amount.compareTo(new BigDecimal("9999999999.99")) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.");
+        }
+
+        return amount;
+    }
+
+    // Entity → Response DTO
+    private ReservationResponse toResponse(Reservation reservation) {
+
+        return new ReservationResponse(
+                reservation.getId(),
+                reservation.getMember().getMemberId(),
+                reservation.getRoom().getId(),
+                reservation.getRoom().getName(),
+                reservation.getRoom().getRoomType(),
+                reservation.getTitle(),
+                reservation.getAttendeeCount(),
+                reservation.getStartAt(),
+                reservation.getEndAt(),
+                reservation.getStatus(),
+                reservation.getPlanAtBooking(),
+                reservation.getTotalAmount(),
+                reservation.getConfirmedAt(),
+                reservation.getCheckedInAt(),
+                reservation.getCancelledAt(),
+                reservation.getCreatedAt(),
+                reservation.getUpdatedAt());
+    }
+}
