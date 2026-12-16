@@ -8,12 +8,12 @@ import mini_project_group6.office_space_reservation.domain.equipment.dto.Equipme
 import mini_project_group6.office_space_reservation.domain.equipment.dto.EquipmentUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.equipment.entity.Equipment;
 import mini_project_group6.office_space_reservation.domain.equipment.repository.EquipmentRepository;
+import mini_project_group6.office_space_reservation.exception.BusinessException;
+import mini_project_group6.office_space_reservation.exception.ErrorCode;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -92,8 +92,7 @@ public class EquipmentService {
 
         return equipmentRepository
                 .findByIdAndIsActiveTrue(equipmentId)
-                .orElseThrow(
-                        () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "장비를 찾을 수 없습니다."));
+                .orElseThrow(() -> new BusinessException(ErrorCode.EQUIPMENT_NOT_FOUND));
     }
 
     // 중복 확인 직후 다른 요청이 같은 이름을 먼저 저장하면 DB의 UNIQUE 제약에 걸린다.
@@ -106,9 +105,9 @@ public class EquipmentService {
         }
     }
 
-    private ResponseStatusException duplicateName() {
+    private BusinessException duplicateName() {
 
-        return new ResponseStatusException(HttpStatus.CONFLICT, "동일한 이름의 장비가 존재합니다.");
+        return new BusinessException(ErrorCode.DUPLICATE_EQUIPMENT);
     }
 
     // Equipment Entity → Response DTO

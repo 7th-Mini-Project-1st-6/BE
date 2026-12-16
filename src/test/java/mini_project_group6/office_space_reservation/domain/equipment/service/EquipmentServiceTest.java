@@ -12,6 +12,8 @@ import mini_project_group6.office_space_reservation.domain.equipment.dto.Equipme
 import mini_project_group6.office_space_reservation.domain.equipment.dto.EquipmentUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.equipment.entity.Equipment;
 import mini_project_group6.office_space_reservation.domain.equipment.repository.EquipmentRepository;
+import mini_project_group6.office_space_reservation.exception.BusinessException;
+import mini_project_group6.office_space_reservation.exception.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,9 +21,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.web.server.ResponseStatusException;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(
@@ -56,7 +56,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("사용 중인 장비와 같은 이름으로 등록하면 409 예외가 발생한다")
+    @DisplayName("사용 중인 장비와 같은 이름으로 등록하면 중복 예외가 발생한다")
     void createDuplicate() {
         // given
         givenEquipment("빔프로젝터");
@@ -66,7 +66,7 @@ class EquipmentServiceTest {
         Throwable thrown = catchThrowable(() -> equipmentService.createEquipment(request));
 
         // then
-        assertStatus(thrown, HttpStatus.CONFLICT);
+        assertErrorCode(thrown, ErrorCode.DUPLICATE_EQUIPMENT);
     }
 
     @Test
@@ -122,7 +122,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("다른 장비가 쓰는 이름으로 수정하면 409 예외가 발생한다")
+    @DisplayName("다른 장비가 쓰는 이름으로 수정하면 중복 예외가 발생한다")
     void updateToDuplicateName() {
         // given
         givenEquipment("빔프로젝터");
@@ -133,11 +133,11 @@ class EquipmentServiceTest {
         Throwable thrown = catchThrowable(() -> equipmentService.updateEquipment(id, request));
 
         // then
-        assertStatus(thrown, HttpStatus.CONFLICT);
+        assertErrorCode(thrown, ErrorCode.DUPLICATE_EQUIPMENT);
     }
 
     @Test
-    @DisplayName("삭제한 장비의 이름으로 수정해도 409 예외가 발생한다")
+    @DisplayName("삭제한 장비의 이름으로 수정해도 중복 예외가 발생한다")
     void updateToDeletedName() {
         // given
         givenDeletedEquipment("빔프로젝터");
@@ -148,7 +148,7 @@ class EquipmentServiceTest {
         Throwable thrown = catchThrowable(() -> equipmentService.updateEquipment(id, request));
 
         // then
-        assertStatus(thrown, HttpStatus.CONFLICT);
+        assertErrorCode(thrown, ErrorCode.DUPLICATE_EQUIPMENT);
     }
 
     @Test
@@ -179,7 +179,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("없는 장비를 수정하거나 삭제하면 404 예외가 발생한다")
+    @DisplayName("없는 장비를 수정하거나 삭제하면 장비 없음 예외가 발생한다")
     void missingEquipment() {
         // given
         Long missingId = -1L;
@@ -191,12 +191,12 @@ class EquipmentServiceTest {
         Throwable onDelete = catchThrowable(() -> equipmentService.deleteEquipment(missingId));
 
         // then
-        assertStatus(onUpdate, HttpStatus.NOT_FOUND);
-        assertStatus(onDelete, HttpStatus.NOT_FOUND);
+        assertErrorCode(onUpdate, ErrorCode.EQUIPMENT_NOT_FOUND);
+        assertErrorCode(onDelete, ErrorCode.EQUIPMENT_NOT_FOUND);
     }
 
     @Test
-    @DisplayName("삭제한 장비를 수정하거나 다시 삭제하면 404 예외가 발생한다")
+    @DisplayName("삭제한 장비를 수정하거나 다시 삭제하면 장비 없음 예외가 발생한다")
     void deletedEquipment() {
         // given
         Long deletedId = givenDeletedEquipment("빔프로젝터");
@@ -208,12 +208,12 @@ class EquipmentServiceTest {
         Throwable onDelete = catchThrowable(() -> equipmentService.deleteEquipment(deletedId));
 
         // then
-        assertStatus(onUpdate, HttpStatus.NOT_FOUND);
-        assertStatus(onDelete, HttpStatus.NOT_FOUND);
+        assertErrorCode(onUpdate, ErrorCode.EQUIPMENT_NOT_FOUND);
+        assertErrorCode(onDelete, ErrorCode.EQUIPMENT_NOT_FOUND);
     }
 
     @Test
-    @DisplayName("중복 확인 직후 다른 요청이 같은 이름을 먼저 등록하면 409 예외가 발생한다")
+    @DisplayName("중복 확인 직후 다른 요청이 같은 이름을 먼저 등록하면 중복 예외가 발생한다")
     void createRace() {
         // given: 다른 요청이 이미 저장했지만, 중복 확인 시점에는 보이지 않았다.
         givenEquipment("빔프로젝터");
@@ -224,11 +224,11 @@ class EquipmentServiceTest {
         Throwable thrown = catchThrowable(() -> equipmentService.createEquipment(request));
 
         // then
-        assertStatus(thrown, HttpStatus.CONFLICT);
+        assertErrorCode(thrown, ErrorCode.DUPLICATE_EQUIPMENT);
     }
 
     @Test
-    @DisplayName("삭제한 장비를 다른 요청이 먼저 되살리면 409 예외가 발생하고 값을 덮어쓰지 않는다")
+    @DisplayName("삭제한 장비를 다른 요청이 먼저 되살리면 중복 예외가 발생하고 값을 덮어쓰지 않는다")
     void restoreRace() {
         // given: DB에는 이미 되살아나 있지만, 조회 시점에는 삭제 상태로 보였다.
         Long id = givenEquipment("빔프로젝터");
@@ -242,12 +242,12 @@ class EquipmentServiceTest {
         Throwable thrown = catchThrowable(() -> equipmentService.createEquipment(request));
 
         // then
-        assertStatus(thrown, HttpStatus.CONFLICT);
+        assertErrorCode(thrown, ErrorCode.DUPLICATE_EQUIPMENT);
         assertThat(reload(id).getPricePer30min()).isEqualByComparingTo("1000");
     }
 
     @Test
-    @DisplayName("중복 확인 직후 다른 요청이 같은 이름을 먼저 쓰면 수정 시 409 예외가 발생한다")
+    @DisplayName("중복 확인 직후 다른 요청이 같은 이름을 먼저 쓰면 수정 시 중복 예외가 발생한다")
     void updateRace() {
         // given: 다른 장비가 이미 쓰는 이름이지만, 중복 확인 시점에는 보이지 않았다.
         givenEquipment("빔프로젝터");
@@ -259,7 +259,7 @@ class EquipmentServiceTest {
         Throwable thrown = catchThrowable(() -> equipmentService.updateEquipment(id, request));
 
         // then
-        assertStatus(thrown, HttpStatus.CONFLICT);
+        assertErrorCode(thrown, ErrorCode.DUPLICATE_EQUIPMENT);
     }
 
     private EquipmentCreateRequest createRequest(String name, String price, int quantity) {
@@ -284,10 +284,10 @@ class EquipmentServiceTest {
         return em.find(Equipment.class, id);
     }
 
-    private void assertStatus(Throwable thrown, HttpStatus status) {
+    private void assertErrorCode(Throwable thrown, ErrorCode errorCode) {
         assertThat(thrown)
                 .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(status));
+                        BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(errorCode));
     }
 }
