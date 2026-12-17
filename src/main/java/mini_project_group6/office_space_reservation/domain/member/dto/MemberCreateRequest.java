@@ -1,5 +1,6 @@
 package mini_project_group6.office_space_reservation.domain.member.dto;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -22,6 +23,9 @@ public class MemberCreateRequest {
     @MaxBytes(value = 72, message = "비밀번호는 72바이트(영문 72자, 한글 24자) 이하여야 합니다.")
     private String password;
 
+    @NotBlank(message = "비밀번호 확인을 입력해 주세요.")
+    private String confirmPassword;
+
     @NotBlank(message = "이름을 입력해 주세요.")
     @Size(max = 100, message = "이름은 100자 이하여야 합니다.")
     private String name;
@@ -36,4 +40,13 @@ public class MemberCreateRequest {
             regexp = "01[016789]-?\\d{3,4}-?\\d{4}",
             message = "전화번호는 010-1234-5678 또는 01012345678 형식이어야 합니다.")
     private String phone;
+
+    @AssertTrue(message = "비밀번호가 일치하지 않습니다.")
+    public boolean isPasswordConfirmed() {
+        if (confirmPassword == null || confirmPassword.isBlank()) {
+            return true;
+        }
+
+        return password != null && password.equals(confirmPassword);
+    }
 }
