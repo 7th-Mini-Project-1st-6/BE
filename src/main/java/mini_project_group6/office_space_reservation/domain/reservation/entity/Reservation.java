@@ -64,7 +64,7 @@ public class Reservation {
     @Column(nullable = false, length = 20)
     private ReservationStatus status;
 
-    // 예약 신청 당시 회원 등급
+    // 예약 신청 시점의 등급으로 초기화하며, 예약 확정 시점의 등급으로 고정
     @Enumerated(EnumType.STRING)
     @Column(name = "plan_at_booking", nullable = false, length = 10)
     private MemberGrade planAtBooking;
@@ -128,6 +128,13 @@ public class Reservation {
 
         this.status = ReservationStatus.CONFIRMED;
         this.confirmedAt = confirmedAt;
+    }
+
+    // 확정 시점의 회원 등급을 저장하여 예약 확정
+    public void confirm(LocalDateTime confirmedAt, MemberGrade confirmedGrade) {
+
+        confirm(confirmedAt);
+        this.planAtBooking = confirmedGrade;
     }
 
     // 예약 취소

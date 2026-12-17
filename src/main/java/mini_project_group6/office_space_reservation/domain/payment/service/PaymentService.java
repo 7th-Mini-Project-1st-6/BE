@@ -66,18 +66,17 @@ public class PaymentService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 결제가 완료된 예약입니다.");
         }
 
-        // 6. 크레딧 차감
+        LocalDateTime now = LocalDateTime.now();
+
+        // 6. 예약 조건, 회원 등급 및 요금 재검증 후 예약 확정
+        reservationService.confirmPaidReservation(reservation, memberId, now);
+
+        // 7. 검증된 금액만큼 크레딧 차감
         try {
             member.deductCredit(amount);
         } catch (IllegalStateException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
         }
-
-        LocalDateTime now = LocalDateTime.now();
-
-        // 7. 결제 전 예약 조건 재검증 및 예약 확정
-        reservationService.confirmPaidReservation(reservation, memberId, now);
-
         // 8. 결제 정보 생성
         Payment payment = new Payment(reservation, amount);
 

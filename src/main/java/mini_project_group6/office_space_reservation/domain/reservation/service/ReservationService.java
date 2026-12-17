@@ -188,6 +188,23 @@ public class ReservationService {
 
         validateUpdateOverlap(memberId, roomId, reservationId, startAt, endAt);
 
+        validateReservationChangeTime(reservation.getStartAt(), startAt, now);
+
+        // Pro 이용 종료 후 기존 무료 좌석 예약 변경 제한
+        if (reservation.getStatus() == ReservationStatus.CONFIRMED
+                && reservation.getPlanAtBooking() == MemberGrade.PRO
+                && reservation.getRoom().getRoomType() == RoomType.SEAT
+                && reservation.getTotalAmount() == 0L
+                && member.getGrade() != MemberGrade.PRO) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Pro 이용 기간이 종료된 무료 좌석 예약은 변경할 수 없습니다. 취소만 가능합니다.");
+        }
+
+        validateMember(member, now);
+        validateReservationTime(room, startAt, endAt, now);
+        validateCapacity(room, attendeeCount);
+
         // 변경된 장비 검증
         List<EquipmentSelection> equipmentSelections =
                 reservationEquipmentService.validateUpdatedEquipments(
@@ -426,15 +443,61 @@ public class ReservationService {
                         .toList();
 
         // 장비 재고 재검증 및 잠금
-        reservationEquipmentService.validateEquipments(
-                room,
-                equipmentRequests,
-                reservation.getStartAt(),
-                reservation.getEndAt(),
-                reservation.getId());
+        List<EquipmentSelection> equipmentSelections =
+                reservationEquipmentService.validateEquipments(
+                        room,
+                        equipmentRequests,
+                        reservation.getStartAt(),
+                        reservation.getEndAt(),
+                        reservation.getId());
 
-        // 모든 검증 통과 시 예약 확정
-        reservation.confirm(now);
+        // 예약 확정 시점의 회원 등급
+        MemberGrade confirmedGrade = member.getGrade();
+
+        // 확정 시점의 총 이용 요금 재계산
+        Long confirmedAmount;
+
+        try {
+            Long roomAmount =
+                    calculateAmount(
+                            confirmedGrade, room, reservation.getStartAt(), reservation.getEndAt());
+
+            Long equipmentAmount =
+                    reservationEquipmentService.calculateAmount(
+                            equipmentSelections, reservation.getStartAt(), reservation.getEndAt());
+
+            confirmedAmount = Math.addExact(roomAmount, equipmentAmount);
+
+        } catch (ArithmeticException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.", e);
+        }
+
+        // 사용자에게 안내된 신청 금액과 확정 시점 요금 비교
+        if (!confirmedAmount.equals(reservation.getTotalAmount())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "예약 요금이 변경되었습니다. 취소한 뒤 다시 예약해 주세요.");
+        }
+
+        // 기존 신청 장비의 단가와 현재 단가 비교
+        Map<Long, Long> originalEquipmentPrices =
+                reservationEquipmentRepository.findAllByReservation_Id(reservation.getId()).stream()
+                        .collect(
+                                Collectors.toMap(
+                                        item -> item.getEquipment().getId(),
+                                        ReservationEquipment::getUnitPricePer30min));
+
+        for (EquipmentSelection selection : equipmentSelections) {
+
+            Long originalPrice = originalEquipmentPrices.get(selection.equipment().getId());
+
+            if (!selection.unitPricePer30min().equals(originalPrice)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "장비 이용 요금이 변경되었습니다. 취소한 뒤 다시 예약해 주세요.");
+            }
+        }
+
+        // 확정 시점의 회원 등급을 저장하여 예약 확정
+        reservation.confirm(now, confirmedGrade);
 
         reservationRepository.flush();
     }
