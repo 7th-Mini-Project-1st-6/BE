@@ -47,7 +47,7 @@ public class Room {
     private Integer capacity;
 
     // 30분당 기본 이용 요금
-    @Column(name = "price_per_30min", nullable = false, precision = 12, scale = 2)
+    @Column(name = "price_per_30min", nullable = false)
     private Long pricePer30min;
 
     // 기본 구비 시설

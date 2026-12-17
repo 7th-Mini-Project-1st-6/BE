@@ -34,7 +34,7 @@ public class Equipment {
     private String name;
 
     // 장비 1개당 30분 요금
-    @Column(name = "price_per_30min", nullable = false, precision = 12, scale = 2)
+    @Column(name = "price_per_30min", nullable = false)
     private Long pricePer30min;
 
     // 총 보유 수량

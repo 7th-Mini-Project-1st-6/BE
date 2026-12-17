@@ -297,7 +297,7 @@ public class ReservationService {
                                             HttpStatus.CONFLICT, "결제 완료 내역을 찾을 수 없습니다."));
 
             // 예약 시작까지 24시간 이상 남은 경우 전액 환불
-            if (!reservation.getStartAt().isBefore(now.plusHours(24))) {
+            if (isRefundEligible(reservation.getStartAt(), now)) {
 
                 // 환불 요청
                 payment.requestRefund();
@@ -309,6 +309,12 @@ public class ReservationService {
                 payment.refund(now);
             }
         }
+    }
+
+    // 전액 환불 가능 여부 판단
+    static boolean isRefundEligible(LocalDateTime startAt, LocalDateTime now) {
+
+        return !startAt.isBefore(now.plusHours(24));
     }
 
     // 체크인

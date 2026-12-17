@@ -45,7 +45,7 @@ public class ReservationEquipment {
     private Integer quantity;
 
     // 예약 신청 당시 장비 단가
-    @Column(name = "unit_price_per_30min", nullable = false, precision = 12, scale = 2)
+    @Column(name = "unit_price_per_30min", nullable = false)
     private Long unitPricePer30min;
 
     public ReservationEquipment(Reservation reservation, Equipment equipment, Integer quantity) {

@@ -81,7 +81,7 @@ public class PaymentService {
         // 8. 결제 정보 생성
         Payment payment = new Payment(reservation, amount);
 
-        // 9. 테스트용 결제 승인 성공 처리
+        // 9. 크레딧 결제 완료 처리
         payment.pay(now);
 
         Payment savedPayment = paymentRepository.saveAndFlush(payment);
