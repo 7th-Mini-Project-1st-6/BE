@@ -1,6 +1,5 @@
 package mini_project_group6.office_space_reservation.domain.room.dto;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -16,7 +15,7 @@ public class RoomResponse {
     private Integer floor;
     private RoomType roomType;
     private Integer capacity;
-    private BigDecimal pricePer30min;
+    private Long pricePer30min;
     private List<String> facilities;
     private String description;
     private boolean isActive;

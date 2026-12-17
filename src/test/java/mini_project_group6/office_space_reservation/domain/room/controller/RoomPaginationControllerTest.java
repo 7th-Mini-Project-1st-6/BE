@@ -5,7 +5,6 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomPageResponse;
@@ -128,7 +127,7 @@ class RoomPaginationControllerTest {
                         1,
                         RoomType.MEETING_ROOM,
                         6,
-                        BigDecimal.valueOf(2500),
+                        2500L,
                         List.of(),
                         "테스트 회의실",
                         true,

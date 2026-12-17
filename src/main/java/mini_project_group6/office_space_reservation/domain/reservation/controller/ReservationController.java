@@ -1,5 +1,7 @@
 package mini_project_group6.office_space_reservation.domain.reservation.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+@Tag(name = "예약")
 @RestController
 @RequestMapping("/api/reservations")
 @RequiredArgsConstructor
@@ -22,7 +25,9 @@ public class ReservationController {
     private final ReservationService reservationService;
     private final MemberRepository memberRepository;
 
-    // 예약 신청
+    @Operation(
+            summary = "예약 신청",
+            description = "결제 대기(PENDING_PAYMENT) 상태로 만들어집니다. 요금이 0원이면 결제 없이 바로 확정됩니다.")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ReservationResponse createReservation(
@@ -33,7 +38,7 @@ public class ReservationController {
         return reservationService.createReservation(memberId, request);
     }
 
-    // 예약 변경
+    @Operation(summary = "예약 변경")
     @PatchMapping("/{reservationId}")
     public ResponseEntity<ReservationResponse> updateReservation(
             @PathVariable Long reservationId,
@@ -46,7 +51,9 @@ public class ReservationController {
                 reservationService.updateReservation(memberId, reservationId, request));
     }
 
-    // 예약 취소
+    @Operation(
+            summary = "예약 취소",
+            description = "확정된 유료 예약은 시작 24시간 전까지 취소하면 크레딧을 전액 환불하고, 그 뒤에 취소하면 환불하지 않습니다.")
     @DeleteMapping("/{reservationId}")
     public ResponseEntity<Void> cancelReservation(
             @PathVariable Long reservationId, Authentication authentication) {
@@ -58,7 +65,7 @@ public class ReservationController {
         return ResponseEntity.noContent().build();
     }
 
-    // 체크인
+    @Operation(summary = "체크인", description = "예약 시작 시각부터 15분 안에만 할 수 있습니다.")
     @PostMapping("/{reservationId}/check-in")
     public ResponseEntity<ReservationResponse> checkInReservation(
             @PathVariable Long reservationId, Authentication authentication) {
@@ -68,7 +75,7 @@ public class ReservationController {
         return ResponseEntity.ok(reservationService.checkInReservation(memberId, reservationId));
     }
 
-    // 본인 예약 목록 조회
+    @Operation(summary = "본인 예약 목록 조회")
     @GetMapping
     public List<ReservationResponse> getReservations(Authentication authentication) {
 
@@ -77,7 +84,7 @@ public class ReservationController {
         return reservationService.getReservations(memberId);
     }
 
-    // 본인 예약 상세 조회
+    @Operation(summary = "본인 예약 상세 조회")
     @GetMapping("/{reservationId}")
     public ReservationResponse getReservation(
             Authentication authentication, @PathVariable Long reservationId) {

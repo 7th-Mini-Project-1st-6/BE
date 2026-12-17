@@ -11,8 +11,11 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 
+// 크레딧 잔액 관리
+@Check(name = "ck_members_credit_balance", constraints = "credit_balance >= 0")
 @Entity
 @Table(
         name = "members",
@@ -71,6 +74,11 @@ public class Member {
 
     @Column(nullable = false)
     private int noShowCount = 0;
+
+    // 회원 보유 크레딧
+    @ColumnDefault("0")
+    @Column(name = "credit_balance", nullable = false)
+    private long creditBalance = 0L;
 
     private LocalDateTime suspendedUntil;
 
@@ -159,6 +167,10 @@ public class Member {
         return noShowCount;
     }
 
+    public long getCreditBalance() {
+        return creditBalance;
+    }
+
     public LocalDateTime getSuspendedUntil() {
         return suspendedUntil;
     }
@@ -189,6 +201,11 @@ public class Member {
         }
     }
 
+    // 회원 등급 변경 (이미 한 예약은 예약 당시 등급의 요금을 유지한다)
+    public void changeGrade(MemberGrade grade) {
+        this.grade = grade;
+    }
+
     // 노쇼 횟수 초기화
     public void resetNoShowIfNeeded(LocalDateTime now) {
 
@@ -208,8 +225,41 @@ public class Member {
         this.noShowCount++;
 
         if (this.noShowCount >= 3) {
-            this.suspendedUntil = now.plusDays(7);
-            this.noShowResetAt = this.suspendedUntil.plusMonths(1);
+
+            // 기존 정지 기간이 남아 있으면 종료 시각에서 168시간 연장한다.
+            if (this.suspendedUntil != null && now.isBefore(this.suspendedUntil)) {
+                this.suspendedUntil = this.suspendedUntil.plusHours(168);
+            } else {
+                // 정지 기간이 끝났지만 초기화 전이라면 다시 168시간 정지한다.
+                this.suspendedUntil = now.plusHours(168);
+            }
+
+            // 노쇼 횟수 초기화 예정일도 새 정지 종료일 기준으로 갱신한다.
+            this.noShowResetAt = this.suspendedUntil.plusHours(720);
         }
+    }
+
+    // 크레딧 차감
+    public void deductCredit(long amount) {
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException("차감할 크레딧은 0보다 커야 합니다.");
+        }
+
+        if (this.creditBalance < amount) {
+            throw new IllegalStateException("보유 크레딧이 부족합니다.");
+        }
+
+        this.creditBalance -= amount;
+    }
+
+    // 크레딧 복구
+    public void restoreCredit(long amount) {
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException("복구할 크레딧은 0보다 커야 합니다.");
+        }
+
+        this.creditBalance = Math.addExact(this.creditBalance, amount);
     }
 }

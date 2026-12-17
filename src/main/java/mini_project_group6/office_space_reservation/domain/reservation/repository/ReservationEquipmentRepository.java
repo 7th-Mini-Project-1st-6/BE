@@ -38,6 +38,20 @@ public interface ReservationEquipmentRepository
             @Param("endAt") LocalDateTime endAt,
             @Param("statuses") Collection<ReservationStatus> statuses);
 
+    // 빈 장비 검색 시 사용 중인 수량을 계산할 장비 대여 내역 (모든 장비)
+    @Query(
+            """
+            SELECT re FROM ReservationEquipment re
+            JOIN FETCH re.reservation r
+            WHERE r.status IN :statuses
+            AND r.startAt < :endAt
+            AND r.endAt > :startAt
+            """)
+    List<ReservationEquipment> findAllOverlappingEquipmentReservations(
+            @Param("startAt") LocalDateTime startAt,
+            @Param("endAt") LocalDateTime endAt,
+            @Param("statuses") Collection<ReservationStatus> statuses);
+
     // 기존 예약을 제외한 장비 예약 내역 조회
     @Query(
             """

@@ -1,10 +1,15 @@
-# Spring AI 초경량 모드 (MariaDB / PGvector / Docker 없이 GEMINI_API_KEY만으로 즉시 실행)
+# Spring AI 초경량 모드 (외부 MariaDB / PGvector / Docker 없이 내장 H2 + SimpleVectorStore + MockWorkspaceService로 즉시 실행)
 spring:
+  datasource:
+    url: jdbc:h2:mem:litedb;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
   autoconfigure:
     exclude:
-      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
-      - org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration
-      - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
       - org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration
 
 app:

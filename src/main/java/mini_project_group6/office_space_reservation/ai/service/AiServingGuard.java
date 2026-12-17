@@ -33,7 +33,8 @@ public class AiServingGuard {
                 (conversationId == null || conversationId.isBlank())
                         ? "default"
                         : conversationId.trim();
-        return userId + ":" + safeConv;
+        String userScope = (userId != null) ? String.valueOf(userId) : "guest";
+        return userScope + ":" + safeConv;
     }
 
     public GuardPermit acquire(Long userId, String conversationId) {

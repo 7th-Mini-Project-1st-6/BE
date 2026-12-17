@@ -1,6 +1,7 @@
 package mini_project_group6.office_space_reservation.config;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,6 +20,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -74,38 +76,34 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 // 세션: 서버에 로그인 상태를 저장하지 않고 요청마다 토큰으로 확인한다.
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // TODO: 임시로 모든 API를 열어 둔 상태다. 아래 규칙으로 되돌리고 AuthApiTest의 @Disabled도 지워야 한다.
-                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
-                // --- 되돌릴 규칙 시작 ---
-                // // 접근 권한: 위에서부터 차례로 확인해 처음 맞는 규칙을 적용하므로 순서가 중요하다.
-                // .authorizeHttpRequests(auth ->
-                //         auth
-                //                 // 서버 내부의 에러 처리 요청: 막으면 원래 에러 대신 401이 나갈 수 있어 허용한다.
-                //                 .dispatcherTypeMatchers(DispatcherType.ERROR)
-                //                 .permitAll()
-                //                 // 회원가입, 로그인, 아이디 찾기, 비밀번호 재설정: 누구나
-                //                 .requestMatchers(
-                //                         HttpMethod.POST,
-                //                         "/api/auth/signup",
-                //                         "/api/auth/login",
-                //                         "/api/auth/find-id",
-                //                         "/api/auth/reset-password")
-                //                 .permitAll()
-                //                 // 회의실, 장비 조회: 로그인한 회원
-                //                 .requestMatchers(
-                //                         HttpMethod.GET, "/api/rooms/**", "/api/equipment/**")
-                //                 .authenticated()
-                //                 // 회의실, 장비의 등록·수정·삭제(조회는 위에서 허용)와 관리자 API: 관리자
-                //                 .requestMatchers(
-                //                         "/api/rooms/**",
-                //                         "/api/equipment/**",
-                //                         "/api/admin/**",
-                //                         "/api/v1/admin/**")
-                //                 .hasRole("ADMIN")
-                //                 // 그 외 모든 요청: 로그인한 회원
-                //                 .anyRequest()
-                //                 .authenticated())
-                // --- 되돌릴 규칙 끝 ---
+                // 접근 권한: 위에서부터 차례로 확인해 처음 맞는 규칙을 적용하므로 순서가 중요하다.
+                .authorizeHttpRequests(auth ->
+                        auth
+                                // 서버 내부의 에러 처리 요청: 막으면 원래 에러 대신 401이 나갈 수 있어 허용한다.
+                                .dispatcherTypeMatchers(DispatcherType.ERROR)
+                                .permitAll()
+                                // 회원가입, 로그인, 아이디 찾기, 비밀번호 재설정: 누구나
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/auth/signup",
+                                        "/api/auth/login",
+                                        "/api/auth/find-id",
+                                        "/api/auth/reset-password")
+                                .permitAll()
+                                // 회의실, 장비 조회(빈 회의실 검색 포함): 누구나
+                                .requestMatchers(
+                                        HttpMethod.GET, "/api/rooms/**", "/api/equipment/**")
+                                .permitAll()
+                                // 회의실, 장비의 등록·수정·삭제(조회는 위에서 허용)와 관리자 API: 관리자
+                                .requestMatchers(
+                                        "/api/rooms/**",
+                                        "/api/equipment/**",
+                                        "/api/admin/**",
+                                        "/api/v1/admin/**")
+                                .hasRole("ADMIN")
+                                // 그 외 모든 요청(예약, 결제, 내 정보, AI 채팅 등): 로그인한 회원
+                                .anyRequest()
+                                .authenticated())
                 // JWT 인증: Authorization 헤더의 토큰을 검증하고, 토큰의 로그인 ID로 회원을 조회한다.
                 .oauth2ResourceServer(oauth2 ->
                         oauth2.jwt(jwt ->

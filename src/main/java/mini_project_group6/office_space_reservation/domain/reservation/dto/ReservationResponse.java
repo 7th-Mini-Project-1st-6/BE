@@ -1,6 +1,5 @@
 package mini_project_group6.office_space_reservation.domain.reservation.dto;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -24,7 +23,7 @@ public class ReservationResponse {
     private LocalDateTime endAt;
     private ReservationStatus status;
     private MemberGrade planAtBooking;
-    private BigDecimal totalAmount;
+    private Long totalAmount;
     private LocalDateTime confirmedAt;
     private LocalDateTime checkedInAt;
     private LocalDateTime cancelledAt;

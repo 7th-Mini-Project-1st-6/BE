@@ -3,7 +3,6 @@ package mini_project_group6.office_space_reservation.domain.room.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,6 +20,7 @@ import mini_project_group6.office_space_reservation.domain.room.repository.RoomR
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
@@ -32,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 @ActiveProfiles("test")
 @Tag("integration")
 @Transactional
+@Isolated
 class RoomPaginationIntegrationTest {
 
     @Autowired private RoomService roomService;
@@ -190,7 +191,7 @@ class RoomPaginationIntegrationTest {
                         1,
                         roomType,
                         capacity,
-                        BigDecimal.valueOf(2500),
+                        2500L,
                         List.of(),
                         "페이징 테스트 공간"));
     }
@@ -198,14 +199,7 @@ class RoomPaginationIntegrationTest {
     private Reservation createReservation(Room room) {
 
         return new Reservation(
-                member,
-                room,
-                "페이징 테스트 예약",
-                1,
-                startAt,
-                endAt,
-                MemberGrade.BASIC,
-                BigDecimal.valueOf(10000));
+                member, room, "페이징 테스트 예약", 1, startAt, endAt, MemberGrade.BASIC, 10000L);
     }
 
     private void assertBadRequest(Runnable action) {

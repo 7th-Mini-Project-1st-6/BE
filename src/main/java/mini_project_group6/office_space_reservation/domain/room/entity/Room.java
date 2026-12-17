@@ -1,7 +1,6 @@
 package mini_project_group6.office_space_reservation.domain.room.entity;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,8 +47,8 @@ public class Room {
     private Integer capacity;
 
     // 30분당 기본 이용 요금
-    @Column(name = "price_per_30min", nullable = false, precision = 12, scale = 2)
-    private BigDecimal pricePer30min;
+    @Column(name = "price_per_30min", nullable = false)
+    private Long pricePer30min;
 
     // 기본 구비 시설
     @JdbcTypeCode(SqlTypes.JSON)
@@ -79,7 +78,7 @@ public class Room {
             Integer floor,
             RoomType roomType,
             Integer capacity,
-            BigDecimal pricePer30min,
+            Long pricePer30min,
             List<String> facilities,
             String description) {
 
@@ -98,7 +97,7 @@ public class Room {
             Integer floor,
             RoomType roomType,
             Integer capacity,
-            BigDecimal pricePer30min,
+            Long pricePer30min,
             List<String> facilities,
             String description) {
 
