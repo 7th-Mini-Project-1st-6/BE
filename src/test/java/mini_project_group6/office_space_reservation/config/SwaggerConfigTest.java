@@ -103,4 +103,21 @@ class SwaggerConfigTest {
                 .andExpect(jsonPath("$.paths['/api/auth/find-id'].post.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/api/auth/reset-password'].post.security").isEmpty());
     }
+
+    @Test
+    @DisplayName("로그인 없이 쓰는 회의실·장비 조회는 토큰이 필요 없다고 표시하고, 등록은 토큰이 필요하다고 표시한다")
+    void publicReadApis() throws Exception {
+        // given
+        String url = "/v3/api-docs";
+
+        // when
+        ResultActions result = mockMvc.perform(get(url));
+
+        // then
+        result.andExpect(jsonPath("$.paths['/api/rooms'].get.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/rooms/available'].get.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/equipment'].get.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/rooms'].post.security").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/equipment'].post.security").doesNotExist());
+    }
 }
