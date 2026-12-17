@@ -39,7 +39,7 @@ sequenceDiagram
     A->>M: 인증 요청
     M->>U: 아이디로 회원 조회
     U-->>M: CustomUserDetails
-    M->>M: 탈퇴 여부, 비밀번호 확인
+    M->>M: 비밀번호 확인
     M-->>A: 인증 성공
     A->>T: 토큰 발급 요청
     T-->>A: accessToken
@@ -74,7 +74,7 @@ sequenceDiagram
 ```
 
 - `expiresIn`은 토큰의 유효 시간(초)이다. `test`는 1일, `prod`는 1시간이다.
-- 없는 아이디, 틀린 비밀번호, 탈퇴한 회원은 모두 401 `INVALID_CREDENTIALS`로 응답한다. 어떤 값이 틀렸는지 알려 주지 않기 위해서다.
+- 없는 아이디와 틀린 비밀번호는 모두 401 `INVALID_CREDENTIALS`로 응답한다. 어떤 값이 틀렸는지 알려 주지 않기 위해서다.
 - 이용 정지된 회원은 로그인할 수 있고, 예약만 제한된다.
 
 ### 토큰에 들어 있는 값
@@ -108,12 +108,12 @@ sequenceDiagram
     S->>S: 서명과 만료 시각 검증
     S->>U: 토큰의 아이디로 회원 조회
     U-->>S: CustomUserDetails
-    S->>S: 탈퇴 여부, 토큰 버전, 접근 권한 확인
+    S->>S: 토큰 버전, 접근 권한 확인
     S->>R: 로그인한 회원 정보와 함께 전달
     R-->>C: 응답
 ```
 
-회원을 매번 다시 조회하므로 탈퇴, 역할 변경, 비밀번호 재설정이 기존 토큰에도 바로 반영된다.
+회원을 매번 다시 조회하므로 역할 변경과 비밀번호 재설정이 기존 토큰에도 바로 반영된다.
 
 컨트롤러에서는 로그인한 회원을 이렇게 꺼낸다.
 
@@ -124,15 +124,36 @@ public void example(@AuthenticationPrincipal CustomUserDetails user) {
 }
 ```
 
+### 내 정보 조회
+
+`GET /api/members/me` → 200
+
+```json
+{
+  "id": 2,
+  "username": "minji",
+  "name": "김민지",
+  "email": "minji@example.com",
+  "phone": "01012345678",
+  "grade": "BASIC",
+  "role": "MEMBER",
+  "noShowCount": 0,
+  "suspendedUntil": null,
+  "suspended": false
+}
+```
+
+`suspended`는 지금 예약 이용 정지 기간인지를 나타낸다. 저장된 값이 아니라 `suspendedUntil`과 현재 시각을 비교해 계산한다.
+
 ### 실패 응답
 
 | 상황 | 응답 |
 |---|---|
-| 토큰이 잘못되었거나 만료됨, 비밀번호를 재설정하기 전의 토큰, 탈퇴한 회원 | 401 `UNAUTHORIZED` |
+| 토큰이 잘못되었거나 만료됨, 비밀번호를 재설정하기 전의 토큰, DB에서 삭제된 회원 | 401 `UNAUTHORIZED` |
 | 로그인이 필요한 API를 토큰 없이 호출 | 401 `UNAUTHORIZED` |
 | 로그인했지만 권한이 없음 | 403 `FORBIDDEN` |
 
-> **현재 상태**: 개발을 위해 `SecurityConfig`에서 모든 API를 임시로 열어 두었다. 그래서 403은 나오지 않고, 토큰 없이 호출하면 로그인을 직접 확인하는 예약 API만 401을 응답한다. 배포하기 전에 권한 규칙을 되돌려야 한다.
+> **현재 상태**: 개발을 위해 `SecurityConfig`에서 모든 API를 임시로 열어 두었다. 그래서 403은 나오지 않고, 토큰 없이 호출하면 로그인을 직접 확인하는 예약 API와 내 정보 조회 API만 401을 응답한다. 배포하기 전에 권한 규칙을 되돌려야 한다.
 
 ## 4. 로그아웃과 만료
 
@@ -141,7 +162,7 @@ public void example(@AuthenticationPrincipal CustomUserDetails user) {
 
 ## 5. 아이디 찾기와 비밀번호 재설정
 
-둘 다 토큰 없이 호출하며, **이메일과 전화번호가 모두 일치해야 한다.** 일치하는 회원이 없거나 탈퇴한 회원이면 404 `MEMBER_NOT_FOUND`를 응답한다. 전화번호가 없는 회원(관리자, 이전에 가입한 회원)은 쓸 수 없다.
+둘 다 토큰 없이 호출하며, **이메일과 전화번호가 모두 일치해야 한다.** 일치하는 회원이 없으면 404 `MEMBER_NOT_FOUND`를 응답한다. 전화번호가 없는 회원(관리자, 이전에 가입한 회원)은 쓸 수 없다.
 
 ### 아이디 찾기
 
@@ -197,4 +218,5 @@ public void example(@AuthenticationPrincipal CustomUserDetails user) {
 | `auth/TokenProvider` | 토큰 발급 |
 | `auth/AdminAccountInitializer` | 관리자 계정 생성 |
 | `config/SecurityConfig` | 토큰 검증, 접근 권한, 401/403 응답 |
-| `domain/member/MemberService` | 회원 저장, 아이디 찾기, 비밀번호 재설정 처리 |
+| `domain/member/MemberController` | 내 정보 조회 API |
+| `domain/member/MemberService` | 회원 저장, 내 정보 조회, 아이디 찾기, 비밀번호 재설정 처리 |
