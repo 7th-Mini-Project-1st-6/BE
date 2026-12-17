@@ -1,5 +1,6 @@
 package mini_project_group6.office_space_reservation.ai.rag;
 
+import java.util.ArrayList;
 import java.util.List;
 import mini_project_group6.office_space_reservation.ai.port.PolicyCategory;
 import org.springframework.stereotype.Component;
@@ -25,8 +26,8 @@ public class PolicyIntentRouter {
     private static final List<String> PAYMENT_KW = List.of("환불", "위약금", "pro", "등급", "무료", "요금");
     private static final List<String> BOOKING_KW =
             List.of(
-                    "운영시간", "몇 시", "30분", "5시간", "14일", "사전 예약", "최대 이용", "최대 몇 시간", "겹치", "1인 좌석",
-                    "건수 제한", "한 달");
+                    "운영시간", "몇 시", "시까지", "20시", "21시", "30분", "5시간", "14일", "사전 예약", "최대 이용",
+                    "최대 몇 시간", "겹치", "1인 좌석", "건수 제한", "한 달");
 
     public RouteDecision route(String rawMessage) {
         if (rawMessage == null || rawMessage.isBlank()) {
@@ -42,18 +43,25 @@ public class PolicyIntentRouter {
             return new RouteDecision(RouteType.SKIP_RAG, PolicyCategory.ALL);
         }
 
-        // 2) 명백한 규정 키워드 탐지 -> 1-hop PREFETCH (카테고리 힌트 포함)
+        // 2) 명백한 규정 키워드 탐지 -> 1-hop PREFETCH (다중 카테고리 매칭 시 ALL로 전체 주제 회수)
+        List<PolicyCategory> matchedCategories = new ArrayList<>();
         if (containsAny(msg, EQUIPMENT_KW)) {
-            return new RouteDecision(RouteType.PREFETCH, PolicyCategory.EQUIPMENT);
+            matchedCategories.add(PolicyCategory.EQUIPMENT);
         }
         if (containsAny(msg, PENALTY_KW) && !msg.contains("패널티 이력")) {
-            return new RouteDecision(RouteType.PREFETCH, PolicyCategory.PENALTY);
+            matchedCategories.add(PolicyCategory.PENALTY);
         }
         if (containsAny(msg, BOOKING_KW)) {
-            return new RouteDecision(RouteType.PREFETCH, PolicyCategory.BOOKING);
+            matchedCategories.add(PolicyCategory.BOOKING);
         }
         if (containsAny(msg, PAYMENT_KW) && !msg.contains("결제 잔액")) {
-            return new RouteDecision(RouteType.PREFETCH, PolicyCategory.PAYMENT);
+            matchedCategories.add(PolicyCategory.PAYMENT);
+        }
+        if (matchedCategories.size() >= 2) {
+            return new RouteDecision(RouteType.PREFETCH, PolicyCategory.ALL);
+        }
+        if (matchedCategories.size() == 1) {
+            return new RouteDecision(RouteType.PREFETCH, matchedCategories.get(0));
         }
 
         // 3) 순수 개인 조회 -> RAG 스킵

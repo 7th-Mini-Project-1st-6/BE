@@ -29,7 +29,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class PolicySearchService {
 
-    public static final String NO_POLICY_FOUND = "NO_POLICY_FOUND: 등록된 운영 정책에서 확인할 수 없습니다.";
+    public static final String NO_POLICY_FOUND =
+            "검색된 관련 운영 규정이 없습니다. 추측하지 말고 '등록된 운영 정책에서 확인할 수 없습니다.'라고 안내하세요.";
 
     private final VectorStore vectorStore;
     private final PolicyIngestionService ingestionService;
@@ -70,9 +71,10 @@ public class PolicySearchService {
         return executeStructuredSearch(rawQuery, category, 3, true, false, trace);
     }
 
-    /** V3 고속 검색: V2 캐시 + topK=3 + 2차 폴백 시 임베딩 API를 다시 부르지 않고 0ms 로컬 키워드 폴백만 수행. */
+    /** V3 고속 검색: V2 캐시 + 다중 카테고리(ALL) topK=5 / 단일 카테고리 topK=3 + 0ms 로컬 키워드 폴백. */
     public String searchV3(String rawQuery, PolicyCategory category, AiTraceContext trace) {
-        return executeStructuredSearch(rawQuery, category, 3, true, true, trace);
+        int topK = (category == null || category == PolicyCategory.ALL) ? 5 : 3;
+        return executeStructuredSearch(rawQuery, category, topK, true, true, trace);
     }
 
     private String executeStructuredSearch(
