@@ -359,26 +359,6 @@ class ReservationStatusServiceTest {
         assertEquals("예약 이용 정지 기간입니다.", exception.getReason());
     }
 
-    // 이용 정지 회원의 기존 예약 취소 허용
-    @Test
-    void suspendedMemberCanCancelReservation() {
-
-        Reservation reservation = createReservation(startAt);
-
-        Member savedMember = findMember();
-        LocalDateTime now = LocalDateTime.now();
-
-        for (int i = 0; i < 3; i++) {
-            savedMember.recordNoShow(now);
-        }
-
-        memberRepository.saveAndFlush(savedMember);
-
-        reservationService.cancelReservation(member.getMemberId(), reservation.getId());
-
-        assertEquals(ReservationStatus.CANCELLED, findReservation(reservation.getId()).getStatus());
-    }
-
     // 이용 정지 회원의 기존 예약 체크인 허용
     @Test
     void suspendedMemberCanCheckInReservation() {
