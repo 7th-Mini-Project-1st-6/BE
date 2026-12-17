@@ -136,13 +136,12 @@ class MemberApiTest {
                 {
                     "username": "%s",
                     "password": "%s",
-                    "confirmPassword": "%s",
                     "name": "김민지",
                     "email": "%s@example.com",
                     "phone": "%s"
                 }
                 """
-                        .formatted(username, PASSWORD, PASSWORD, username, PHONE);
+                        .formatted(username, PASSWORD, username, PHONE);
 
         ResultActions result =
                 mockMvc.perform(

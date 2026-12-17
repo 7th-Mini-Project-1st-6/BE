@@ -87,8 +87,8 @@ class AuthApiTest {
         // given
         String username = uniqueUsername();
         String body =
-                "{\"username\": \"%s\", \"password\": \"%s\", \"confirmPassword\": \"%s\", \"name\": \"김민지\", \"email\": \"%s@example.com\", \"phone\": \"010-1234-5678\", \"role\": \"ADMIN\", \"grade\": \"PRO\"}"
-                        .formatted(username, PASSWORD, PASSWORD, username);
+                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s@example.com\", \"phone\": \"010-1234-5678\", \"role\": \"ADMIN\", \"grade\": \"PRO\"}"
+                        .formatted(username, PASSWORD, username);
 
         // when
         mockMvc.perform(json("/api/auth/signup", body));
@@ -180,10 +180,9 @@ class AuthApiTest {
         // given
         String username = uniqueUsername();
         String body =
-                "{\"username\": \"%s\", \"password\": \"%s\", \"confirmPassword\": \"%s\", \"name\": \"%s\", \"email\": \"%s\", \"phone\": \"%s\"}"
+                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"%s\", \"email\": \"%s\", \"phone\": \"%s\"}"
                         .formatted(
                                 field.equals("username") ? value : username,
-                                field.equals("password") ? value : PASSWORD,
                                 field.equals("password") ? value : PASSWORD,
                                 field.equals("name") ? value : "김민지",
                                 field.equals("email") ? value : username + "@example.com",
@@ -618,8 +617,8 @@ class AuthApiTest {
         return mockMvc.perform(
                 json(
                         "/api/auth/signup",
-                        "{\"username\": \"%s\", \"password\": \"%s\", \"confirmPassword\": \"%s\", \"name\": \"김민지\", \"email\": \"%s\", \"phone\": \"%s\"}"
-                                .formatted(username, password, password, email, PHONE)));
+                        "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s\", \"phone\": \"%s\"}"
+                                .formatted(username, password, email, PHONE)));
     }
 
     private ResultActions login(String username, String password) throws Exception {
