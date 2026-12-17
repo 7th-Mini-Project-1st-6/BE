@@ -26,25 +26,20 @@ public class RoomController {
 
     @Operation(summary = "회의실 등록")
     @PostMapping
-    public ResponseEntity<RoomResponse> createRoom(
-            @Valid @RequestBody RoomCreateRequest request) {
+    public ResponseEntity<RoomResponse> createRoom(@Valid @RequestBody RoomCreateRequest request) {
 
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(roomService.createRoom(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(roomService.createRoom(request));
     }
 
     @Operation(summary = "회의실 수정")
     @PatchMapping("/{roomId}")
     public ResponseEntity<RoomResponse> updateRoom(
-            @PathVariable Long roomId,
-            @Valid @RequestBody RoomUpdateRequest request) {
+            @PathVariable Long roomId, @Valid @RequestBody RoomUpdateRequest request) {
 
         return ResponseEntity.ok(roomService.updateRoom(roomId, request));
     }
 
-    @Operation(
-            summary = "회의실 삭제",
-            description = "비활성 상태로 바꿔 목록과 검색에서 뺍니다.")
+    @Operation(summary = "회의실 삭제", description = "비활성 상태로 바꿔 목록과 검색에서 뺍니다.")
     @DeleteMapping("/{roomId}")
     public ResponseEntity<Void> deleteRoom(@PathVariable Long roomId) {
 
@@ -53,9 +48,7 @@ public class RoomController {
     }
 
     @SecurityRequirements
-    @Operation(
-            summary = "회의실 목록 조회",
-            description = "삭제한 회의실을 제외하고 페이징하여 조회합니다. 페이지 번호는 0부터 시작합니다.")
+    @Operation(summary = "회의실 목록 조회", description = "삭제한 회의실을 제외하고 페이징하여 조회합니다. 페이지 번호는 0부터 시작합니다.")
     @GetMapping
     public ResponseEntity<RoomPageResponse> getRooms(
             @RequestParam(defaultValue = "0") int page,
@@ -73,16 +66,13 @@ public class RoomController {
                             + "회의실(좌석 제외)은 5시간 이하만 검색됩니다.")
     @GetMapping("/available")
     public ResponseEntity<RoomPageResponse> getAvailableRooms(
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            LocalDateTime startAt,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            LocalDateTime endAt,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startAt,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endAt,
             @RequestParam Integer headCount,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "9") int size) {
 
         return ResponseEntity.ok(
-                roomService.getAvailableRooms(
-                        startAt, endAt, headCount, page, size));
+                roomService.getAvailableRooms(startAt, endAt, headCount, page, size));
     }
 }
