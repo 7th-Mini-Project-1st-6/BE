@@ -124,5 +124,4 @@ class MemberTest {
             member.recordNoShow(now);
         }
     }
-    
 }
