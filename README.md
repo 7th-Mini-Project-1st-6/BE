@@ -43,14 +43,17 @@ SPRING_PROFILES_ACTIVE=lite ./gradlew bootRun
 
 ## Swagger API 문서 이용 방법
 
-서버를 실행한 뒤 웹 브라우저에서 아래 주소로 접속하면 로그인 없이 전체 API 문서를 확인하고 직접 테스트할 수 있습니다.
+서버를 실행한 뒤 웹 브라우저에서 아래 주소로 접속하면 로그인 없이 전체 API 문서를 확인할 수 있습니다. 로그인이 필요한 API를 테스트하려면 아래 순서대로 토큰을 넣어야 합니다.
 
 - **Swagger UI:** http://localhost:8080/swagger-ui.html
 - **OpenAPI JSON 스펙:** http://localhost:8080/v3/api-docs
 
 ### 웹에서 API 테스트하는 방법
 1. 브라우저에서 `http://localhost:8080/swagger-ui.html` 접속
-2. 테스트할 API 엔드포인트 클릭 (예: `POST /api/v1/ai/chat`, `GET /api/rooms` 등)
-3. 오른쪽 상단의 **`Try it out`** 버튼 클릭
-4. 필요한 파라미터·헤더(예: AI 채팅 시 `X-User-Id: 1`)와 Request Body(JSON) 입력
-5. **`Execute`** 버튼 클릭 → 아래 `Server response`에서 HTTP 상태 코드와 응답 JSON 확인
+2. 로그인이 필요한 API라면 먼저 `POST /api/auth/login`(또는 회원가입)으로 `accessToken`을 받고, 오른쪽 위 **`Authorize`** 버튼을 눌러 토큰 값을 넣기
+   - 회원가입, 로그인, 아이디 찾기, 비밀번호 재설정, 회의실·장비 조회는 토큰 없이 쓸 수 있습니다.
+   - 회의실·장비의 등록·수정·삭제는 관리자 계정의 토큰이 필요합니다. (`test` 프로필 관리자: `admin` / `admin1234`)
+3. 테스트할 API 엔드포인트 클릭 (예: `POST /api/v1/ai/chat`, `GET /api/rooms` 등)
+4. 오른쪽 상단의 **`Try it out`** 버튼 클릭
+5. 필요한 파라미터·헤더(예: AI 채팅 시 `X-User-Id: 1`)와 Request Body(JSON) 입력
+6. **`Execute`** 버튼 클릭 → 아래 `Server response`에서 HTTP 상태 코드와 응답 JSON 확인
