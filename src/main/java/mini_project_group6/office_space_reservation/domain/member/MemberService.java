@@ -2,6 +2,7 @@ package mini_project_group6.office_space_reservation.domain.member;
 
 import java.util.Locale;
 import mini_project_group6.office_space_reservation.domain.member.dto.MemberCreateRequest;
+import mini_project_group6.office_space_reservation.domain.member.dto.MemberUpdateRequest;
 import mini_project_group6.office_space_reservation.exception.BusinessException;
 import mini_project_group6.office_space_reservation.exception.ErrorCode;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,7 +31,7 @@ public class MemberService {
             throw new BusinessException(ErrorCode.DUPLICATE_USERNAME);
         }
 
-        // 이메일 중복 확인 (대소문자를 구분하지 않도록 소문자로 저장)
+        // 이메일 중복 확인
         String email = normalizeEmail(request.getEmail());
         if (memberRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
@@ -39,7 +40,7 @@ public class MemberService {
         // 비밀번호 암호화
         String encodedPassword = passwordEncoder.encode(request.getPassword());
 
-        // 회원 생성 (BASIC 등급 자동 설정)
+        // 회원 생성
         Member member =
                 new Member(
                         request.getUsername(),
@@ -51,13 +52,12 @@ public class MemberService {
         try {
             return memberRepository.saveAndFlush(member);
         } catch (DataIntegrityViolationException e) {
-            // 중복 확인 직후 다른 요청이 같은 값으로 먼저 가입한 경우
             throw new BusinessException(
                     isEmailConflict(e) ? ErrorCode.DUPLICATE_EMAIL : ErrorCode.DUPLICATE_USERNAME);
         }
     }
 
-    // 아이디 찾기 (이메일과 전화번호가 일치하면 일부를 가린 아이디를 돌려준다)
+    // 아이디 찾기
     public String findMaskedUsername(String email, String phone) {
         return memberRepository
                 .findByEmail(normalizeEmail(email))
@@ -70,7 +70,6 @@ public class MemberService {
     @Transactional
     public void resetPassword(String email, String phone, String newPassword) {
 
-        // 회원을 잠그는 시간을 줄이도록 오래 걸리는 암호화를 먼저 한다.
         String encodedPassword = passwordEncoder.encode(newPassword);
 
         memberRepository
@@ -78,6 +77,22 @@ public class MemberService {
                 .filter(member -> isActiveWithPhone(member, phone))
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND))
                 .changePassword(encodedPassword);
+    }
+
+    // 내 정보 조회
+    public Member getMyInfo(Long memberId) {
+        return findById(memberId);
+    }
+
+    // 내 프로필 수정
+    @Transactional
+    public Member updateMyInfo(Long memberId, MemberUpdateRequest request) {
+
+        Member member = findById(memberId);
+
+        member.updateProfile(request.getNickname(), request.getProfileImageUrl());
+
+        return member;
     }
 
     // 회원 ID로 조회
@@ -99,27 +114,29 @@ public class MemberService {
         return memberRepository.existsByUsername(username);
     }
 
-    // 탈퇴하지 않았고 전화번호가 일치하는지 확인한다. 전화번호가 없는 회원은 일치하지 않는다.
+    // 탈퇴하지 않았고 전화번호가 일치하는지 확인
     private static boolean isActiveWithPhone(Member member, String phone) {
         return member.getStatus() == MemberStatus.ACTIVE
                 && normalizePhone(phone).equals(member.getPhone());
     }
 
-    // 대소문자를 구분하지 않도록 소문자로 바꾼다.
+    // 이메일 소문자 변환
     private static String normalizeEmail(String email) {
         return email.toLowerCase(Locale.ROOT);
     }
 
+    // 전화번호 하이픈 제거
     private static String normalizePhone(String phone) {
         return phone.replace("-", "");
     }
 
-    // 앞 두 글자만 보여 준다. 세 글자 이하면 절반만 보여 준다. 예: minji -> mi***, abc -> a**
+    // 아이디 일부 마스킹
     private static String mask(String username) {
         int visible = Math.min(2, username.length() / 2);
         return username.substring(0, visible) + "*".repeat(username.length() - visible);
     }
 
+    // 이메일 중복 오류 확인
     private static boolean isEmailConflict(DataIntegrityViolationException e) {
         String message = e.getMostSpecificCause().getMessage();
         return message != null

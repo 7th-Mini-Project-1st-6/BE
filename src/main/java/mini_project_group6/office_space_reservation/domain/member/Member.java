@@ -42,6 +42,14 @@ public class Member {
     @Column(length = 11)
     private String phone;
 
+    // 서비스에서 사용하는 별명
+    @Column(length = 50)
+    private String nickname;
+
+    // 프로필 이미지 URL
+    @Column(length = 500)
+    private String profileImageUrl;
+
     // 비밀번호를 바꾸면 1 올린다. 토큰에 담긴 값과 다르면 그 토큰은 쓸 수 없다.
     @ColumnDefault("0")
     @Column(nullable = false)
@@ -123,6 +131,14 @@ public class Member {
         return phone;
     }
 
+    public String getNickname() {
+        return nickname;
+    }
+
+    public String getProfileImageUrl() {
+        return profileImageUrl;
+    }
+
     public int getTokenVersion() {
         return tokenVersion;
     }
@@ -159,6 +175,18 @@ public class Member {
     public void changePassword(String encodedPassword) {
         this.password = encodedPassword;
         this.tokenVersion++;
+    }
+
+    // 회원 프로필 수정
+    public void updateProfile(String nickname, String profileImageUrl) {
+
+        if (nickname != null) {
+            this.nickname = nickname;
+        }
+
+        if (profileImageUrl != null) {
+            this.profileImageUrl = profileImageUrl;
+        }
     }
 
     // 노쇼 횟수 초기화
