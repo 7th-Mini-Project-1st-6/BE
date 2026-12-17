@@ -179,6 +179,9 @@ public class ReservationService {
 
         LocalDateTime endAt = request.endAt() != null ? request.endAt() : reservation.getEndAt();
 
+        // 예약 변경 가능 시간 검증
+        validateReservationChangeTime(reservation.getStartAt(), startAt, now);
+
         validateMember(member, now);
         validateReservationTime(room, startAt, endAt, now);
         validateCapacity(room, attendeeCount);
@@ -232,9 +235,11 @@ public class ReservationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.", e);
         }
 
-        if (reservation.getStatus() == ReservationStatus.CONFIRMED
-                && !totalAmount.equals(reservation.getTotalAmount())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "요금이 변경되는 확정 예약은 수정할 수 없습니다.");
+        // 예약 변경 전후 총 이용 요금은 동일해야 함
+        if (!totalAmount.equals(reservation.getTotalAmount())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "요금이 달라지는 변경은 할 수 없습니다. 취소한 뒤 다시 예약해 주세요.");
         }
 
         try {
@@ -296,8 +301,8 @@ public class ReservationService {
                                     new ResponseStatusException(
                                             HttpStatus.CONFLICT, "결제 완료 내역을 찾을 수 없습니다."));
 
-            // 예약 시작까지 24시간 이상 남은 경우 전액 환불
-            if (isRefundEligible(reservation.getStartAt(), now)) {
+            // 최초 예약 및 변경 이력 중 가장 이른 시작 시각 기준으로 환불
+            if (isRefundEligible(reservation.getEarliestStartAt(), now)) {
 
                 // 환불 요청
                 payment.requestRefund();
@@ -311,10 +316,10 @@ public class ReservationService {
         }
     }
 
-    // 전액 환불 가능 여부 판단
-    static boolean isRefundEligible(LocalDateTime startAt, LocalDateTime now) {
+    // 가장 이른 예약 시작 시각까지 24시간 이상 남은 경우 전액 반환
+    static boolean isRefundEligible(LocalDateTime earliestStartAt, LocalDateTime now) {
 
-        return !startAt.isBefore(now.plusHours(24));
+        return !earliestStartAt.isBefore(now.plusHours(24));
     }
 
     // 체크인
@@ -546,6 +551,19 @@ public class ReservationService {
         if (reservationRepository.existsRoomOverlapExcludingReservation(
                 roomId, reservationId, startAt, endAt, OCCUPIED_STATUSES)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 예약된 공간입니다.");
+        }
+    }
+
+    // 예약 변경은 기존 및 변경 후 시작까지 모두 24시간 이상 남아야 함
+    private void validateReservationChangeTime(
+            LocalDateTime oldStartAt, LocalDateTime newStartAt, LocalDateTime now) {
+
+        LocalDateTime deadline = now.plusHours(24);
+
+        if (oldStartAt.isBefore(deadline) || newStartAt.isBefore(deadline)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "기존 예약과 변경 후 예약 모두 시작까지 24시간 이상 남아 있어야 합니다.");
         }
     }
 
