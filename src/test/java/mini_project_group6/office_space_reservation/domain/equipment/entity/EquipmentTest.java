@@ -3,7 +3,6 @@ package mini_project_group6.office_space_reservation.domain.equipment.entity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-import java.math.BigDecimal;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,7 +22,7 @@ class EquipmentTest {
     @DisplayName("장비를 저장하면 사용 상태이고 생성일시와 수정일시가 기록된다")
     void save() {
         // given
-        Equipment equipment = equipment("빔프로젝터", "1500.50", 3);
+        Equipment equipment = equipment("빔프로젝터", "1500", 3);
 
         // when
         Long id = em.persistAndFlush(equipment).getId();
@@ -32,7 +31,7 @@ class EquipmentTest {
         // then
         Equipment found = em.find(Equipment.class, id);
         assertThat(found.getName()).isEqualTo("빔프로젝터");
-        assertThat(found.getPricePer30min()).isEqualByComparingTo("1500.50");
+        assertThat(found.getPricePer30min()).isEqualTo(1500L);
         assertThat(found.getTotalQuantity()).isEqualTo(3);
         assertThat(found.isActive()).isTrue();
         assertThat(found.getCreatedAt()).isNotNull();
@@ -93,7 +92,7 @@ class EquipmentTest {
     }
 
     private Equipment equipment(String name, String price, int quantity) {
-        return new Equipment(name, new BigDecimal(price), quantity);
+        return new Equipment(name, Long.parseLong(price), quantity);
     }
 
     private void assertViolated(Throwable thrown, String constraintName) {

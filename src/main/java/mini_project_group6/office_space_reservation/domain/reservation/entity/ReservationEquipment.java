@@ -1,7 +1,6 @@
 package mini_project_group6.office_space_reservation.domain.reservation.entity;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -46,8 +45,8 @@ public class ReservationEquipment {
     private Integer quantity;
 
     // 예약 신청 당시 장비 단가
-    @Column(name = "unit_price_per_30min", nullable = false, precision = 12, scale = 2)
-    private BigDecimal unitPricePer30min;
+    @Column(name = "unit_price_per_30min", nullable = false)
+    private Long unitPricePer30min;
 
     public ReservationEquipment(Reservation reservation, Equipment equipment, Integer quantity) {
 

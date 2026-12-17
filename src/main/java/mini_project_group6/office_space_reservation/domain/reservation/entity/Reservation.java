@@ -1,7 +1,6 @@
 package mini_project_group6.office_space_reservation.domain.reservation.entity;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -67,8 +66,8 @@ public class Reservation {
     private MemberGrade planAtBooking;
 
     // 예약 총 이용 요금
-    @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
-    private BigDecimal totalAmount;
+    @Column(name = "total_amount", nullable = false)
+    private Long totalAmount;
 
     // 예약 확정 시각
     @Column(name = "confirmed_at")
@@ -103,7 +102,7 @@ public class Reservation {
             LocalDateTime startAt,
             LocalDateTime endAt,
             MemberGrade planAtBooking,
-            BigDecimal totalAmount) {
+            Long totalAmount) {
 
         this.member = member;
         this.room = room;
@@ -190,7 +189,7 @@ public class Reservation {
             Integer attendeeCount,
             LocalDateTime startAt,
             LocalDateTime endAt,
-            BigDecimal totalAmount,
+            Long totalAmount,
             LocalDateTime now) {
 
         if (this.status != ReservationStatus.CONFIRMED

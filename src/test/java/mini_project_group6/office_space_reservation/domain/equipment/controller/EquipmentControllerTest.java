@@ -11,7 +11,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import mini_project_group6.office_space_reservation.domain.equipment.dto.EquipmentResponse;
@@ -37,7 +36,7 @@ class EquipmentControllerTest {
             new EquipmentResponse(
                     1L,
                     "빔프로젝터",
-                    new BigDecimal("1000.50"),
+                    1000L,
                     3,
                     LocalDateTime.of(2026, 12, 16, 10, 0),
                     LocalDateTime.of(2026, 12, 16, 10, 0));
@@ -50,7 +49,7 @@ class EquipmentControllerTest {
     void create() throws Exception {
         // given
         given(equipmentService.createEquipment(any())).willReturn(RESPONSE);
-        String body = "{\"name\": \"빔프로젝터\", \"pricePer30min\": 1000.50, \"totalQuantity\": 3}";
+        String body = "{\"name\": \"빔프로젝터\", \"pricePer30min\": 1000, \"totalQuantity\": 3}";
 
         // when
         ResultActions result = mockMvc.perform(json(post("/api/equipment"), body));
@@ -59,7 +58,7 @@ class EquipmentControllerTest {
         result.andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("빔프로젝터"))
-                .andExpect(jsonPath("$.pricePer30min").value(1000.50))
+                .andExpect(jsonPath("$.pricePer30min").value(1000))
                 .andExpect(jsonPath("$.totalQuantity").value(3));
     }
 
