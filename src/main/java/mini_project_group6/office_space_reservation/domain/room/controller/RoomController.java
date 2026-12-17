@@ -2,9 +2,9 @@ package mini_project_group6.office_space_reservation.domain.room.controller;
 
 import jakarta.validation.Valid;
 import java.time.LocalDateTime;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomCreateRequest;
+import mini_project_group6.office_space_reservation.domain.room.dto.RoomPageResponse;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomResponse;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.room.service.RoomService;
@@ -41,20 +41,25 @@ public class RoomController {
         return ResponseEntity.noContent().build();
     }
 
-    // 회의실 목록 조회
+    // 회의실 목록 페이징 조회
     @GetMapping
-    public ResponseEntity<List<RoomResponse>> getRooms() {
+    public ResponseEntity<RoomPageResponse> getRooms(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "9") int size) {
 
-        return ResponseEntity.ok(roomService.getRooms());
+        return ResponseEntity.ok(roomService.getRooms(page, size));
     }
 
-    // 가용 회의실 목록 조회
+    // 가용 회의실 목록 페이징 조회
     @GetMapping("/available")
-    public ResponseEntity<List<RoomResponse>> getAvailableRooms(
+    public ResponseEntity<RoomPageResponse> getAvailableRooms(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startAt,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endAt,
-            @RequestParam Integer headCount) {
+            @RequestParam Integer headCount,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "9") int size) {
 
-        return ResponseEntity.ok(roomService.getAvailableRooms(startAt, endAt, headCount));
+        return ResponseEntity.ok(
+                roomService.getAvailableRooms(startAt, endAt, headCount, page, size));
     }
 }
