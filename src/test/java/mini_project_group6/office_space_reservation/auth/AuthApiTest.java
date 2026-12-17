@@ -284,6 +284,7 @@ class AuthApiTest {
         "GET,    /api/rooms,                          200, 200, 200",
         "GET,    /api/equipment,                      200, 200, 200",
         "GET,    /api/rooms/available,                400, 400, 400",
+        "GET,    /api/equipment/available,            400, 400, 400",
         "GET,    /api/reservations,                   401, 200, 200",
         "GET,    /api/reservations/999999/payments,   401, 404, 404",
         "GET,    /api/members/me,                     401, 200, 200",
