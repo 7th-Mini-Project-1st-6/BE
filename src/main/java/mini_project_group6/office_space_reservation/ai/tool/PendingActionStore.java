@@ -83,16 +83,19 @@ public class PendingActionStore {
     /** 1회성 소비(CAS). 소유자·대화방·동일 턴 차단 검증을 모두 통과해야만 토큰을 꺼내고 삭제합니다. */
     public ConsumeResult consume(
             String token, Long userId, String conversationId, String currentRequestId) {
+        if (userId == null) {
+            return ConsumeResult.fail("FORBIDDEN", "로그인이 필요한 기능입니다. 로그인 후 이용해 주세요.");
+        }
         if (token == null || token.isBlank()) {
-            return ConsumeResult.fail("INVALID_TOKEN", "확인 토큰이 비어 있습니다.");
+            return ConsumeResult.fail("ACTION_EXPIRED", "확인 토큰이 비어 있습니다.");
         }
         PendingAction existing = store.getIfPresent(token);
         if (existing == null) {
-            return ConsumeResult.fail("TOKEN_EXPIRED", "확인 토큰이 만료되었거나 존재하지 않습니다. 다시 요청해 주세요.");
+            return ConsumeResult.fail("ACTION_EXPIRED", "확인 토큰이 만료되었거나 존재하지 않습니다. 다시 요청해 주세요.");
         }
         if (!existing.userId().equals(userId)
                 || !existing.conversationId().equals(conversationId)) {
-            return ConsumeResult.fail("UNAUTHORIZED_TOKEN", "본인의 대화에서 발급된 토큰만 실행할 수 있습니다.");
+            return ConsumeResult.fail("FORBIDDEN", "본인의 대화에서 발급된 토큰만 실행할 수 있습니다.");
         }
         if (existing.createdRequestId().equals(currentRequestId)) {
             return ConsumeResult.fail(
@@ -102,7 +105,7 @@ public class PendingActionStore {
         // 원자적 1회성 소비
         PendingAction removed = store.asMap().remove(token);
         if (removed == null) {
-            return ConsumeResult.fail("TOKEN_ALREADY_USED", "이미 처리된 요청입니다.");
+            return ConsumeResult.fail("ACTION_EXPIRED", "이미 처리되었거나 만료된 요청입니다.");
         }
         return ConsumeResult.ok(removed);
     }

@@ -1,9 +1,17 @@
 package mini_project_group6.office_space_reservation.ai.tool;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import mini_project_group6.office_space_reservation.ai.observability.AiTraceContext;
 import mini_project_group6.office_space_reservation.ai.port.BookingCommandPort;
@@ -26,6 +34,7 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * V1+ 보안 강화 업무 Tool 모음. 직접 예약/취소 Tool을 노출하지 않고, prepareBooking/prepareCancel ->
@@ -35,6 +44,17 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WorkspaceSafeTools {
 
+    public static final String ACTION_CREATE_BOOKING = "CREATE_BOOKING";
+    public static final String ACTION_CANCEL_BOOKING = "CANCEL_BOOKING";
+    private static final String INSTRUCTION_BOOKING = "내용이 맞으면 [예약 확정]을 눌러 주세요.";
+    private static final String INSTRUCTION_CANCEL = "내용이 맞으면 [취소 확정]을 눌러 주세요.";
+    private static final String GUEST_FORBIDDEN_MESSAGE = "로그인이 필요한 기능입니다. 로그인 후 이용해 주세요.";
+    private static final ActionErrorDto GUEST_FORBIDDEN =
+            new ActionErrorDto(false, "FORBIDDEN", GUEST_FORBIDDEN_MESSAGE);
+    private static final DateTimeFormatter SUMMARY_DATE_FMT =
+            DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN);
+    private static final DateTimeFormatter SUMMARY_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
+
     private final MemberStatusPort memberStatusPort;
     private final ResourceQueryPort resourceQueryPort;
     private final BookingQueryPort bookingQueryPort;
@@ -42,23 +62,32 @@ public class WorkspaceSafeTools {
     private final PendingActionStore pendingActionStore;
 
     @Tool(description = "내 등급(BASIC/PRO), 잔액, 노쇼 횟수, 정지 여부 조회.")
-    public MemberStatusDto getMyStatusAndBalance(ToolContext toolContext) {
+    public Object getMyStatusAndBalance(ToolContext toolContext) {
         emitStatus(toolContext, "getMyStatusAndBalance", "회원 등급과 이용 상태를 확인하고 있습니다...");
         long start = System.currentTimeMillis();
-        MemberStatusDto dto = memberStatusPort.getMemberStatus(userId(toolContext));
+        Long uid = userId(toolContext);
+        if (uid == null) {
+            record(toolContext, "getMyStatusAndBalance", start, false, "FORBIDDEN");
+            return GUEST_FORBIDDEN;
+        }
+        MemberStatusDto dto = memberStatusPort.getMemberStatus(uid);
         record(toolContext, "getMyStatusAndBalance", start, true, null);
         return dto;
     }
 
     @Tool(description = "내 최근 노쇼·정지 패널티 이력 조회.")
-    public List<PenaltyRecordDto> getMyPenaltyHistory(
+    public Object getMyPenaltyHistory(
             @ToolParam(description = "최대 건수(기본5)", required = false) Integer limit,
             ToolContext toolContext) {
         emitStatus(toolContext, "getMyPenaltyHistory", "최근 노쇼 및 패널티 이력을 조회하고 있습니다...");
         long start = System.currentTimeMillis();
+        Long uid = userId(toolContext);
+        if (uid == null) {
+            record(toolContext, "getMyPenaltyHistory", start, false, "FORBIDDEN");
+            return GUEST_FORBIDDEN;
+        }
         int safeLimit = (limit == null || limit <= 0) ? 5 : limit;
-        List<PenaltyRecordDto> list =
-                memberStatusPort.getPenaltyHistory(userId(toolContext), safeLimit);
+        List<PenaltyRecordDto> list = memberStatusPort.getPenaltyHistory(uid, safeLimit);
         record(toolContext, "getMyPenaltyHistory", start, true, null);
         return list;
     }
@@ -87,27 +116,36 @@ public class WorkspaceSafeTools {
     }
 
     @Tool(description = "내 예약 목록 조회.")
-    public List<BookingSummaryDto> getMyBookings(
+    public Object getMyBookings(
             @ToolParam(description = "CONFIRMED|CANCELLED|NO_SHOW", required = false)
                     String statusFilter,
             @ToolParam(description = "최대 건수(기본5)", required = false) Integer limit,
             ToolContext toolContext) {
         emitStatus(toolContext, "getMyBookings", "내 예약 목록을 조회하고 있습니다...");
         long start = System.currentTimeMillis();
+        Long uid = userId(toolContext);
+        if (uid == null) {
+            record(toolContext, "getMyBookings", start, false, "FORBIDDEN");
+            return GUEST_FORBIDDEN;
+        }
         int safeLimit = (limit == null || limit <= 0) ? 5 : limit;
         List<BookingSummaryDto> list =
-                bookingQueryPort.getMyBookings(
-                        userId(toolContext), statusFilter, null, null, safeLimit);
+                bookingQueryPort.getMyBookings(uid, statusFilter, null, null, safeLimit);
         record(toolContext, "getMyBookings", start, true, null);
         return list;
     }
 
     @Tool(description = "예약 취소 시 환불액·위약금 사전 계산.")
-    public CancelPreviewDto previewCancelBooking(
+    public Object previewCancelBooking(
             @ToolParam(description = "bookingId") Long bookingId, ToolContext toolContext) {
         emitStatus(toolContext, "previewCancelBooking", "취소 가능 여부와 환불 금액을 계산하고 있습니다...");
         long start = System.currentTimeMillis();
-        CancelPreviewDto preview = bookingQueryPort.previewCancel(userId(toolContext), bookingId);
+        Long uid = userId(toolContext);
+        if (uid == null) {
+            record(toolContext, "previewCancelBooking", start, false, "FORBIDDEN");
+            return GUEST_FORBIDDEN;
+        }
+        CancelPreviewDto preview = bookingQueryPort.previewCancel(uid, bookingId);
         record(
                 toolContext,
                 "previewCancelBooking",
@@ -118,79 +156,121 @@ public class WorkspaceSafeTools {
     }
 
     @Tool(description = "[1단계] 예약 임시 확인 토큰 발급(미확정). 안내 후 동의 시 다음 턴에 confirmAction 호출.")
-    public PreparedActionDto prepareBooking(
+    public Object prepareBooking(
             @ToolParam(description = "자원 목록(resourceId, quantity)") List<BookingItemRequest> items,
             @ToolParam(description = "YYYY-MM-DDTHH:mm") String startAt,
             @ToolParam(description = "YYYY-MM-DDTHH:mm") String endAt,
             ToolContext toolContext) {
         emitStatus(toolContext, "prepareBooking", "예약 내용을 정리하고 확인표를 준비하고 있습니다...");
         long start = System.currentTimeMillis();
+        Long uid = userId(toolContext);
+        if (uid == null) {
+            record(toolContext, "prepareBooking", start, false, "FORBIDDEN");
+            return GUEST_FORBIDDEN;
+        }
+        if (items == null || items.isEmpty()) {
+            record(toolContext, "prepareBooking", start, false, "RESERVATION_FAILED");
+            return new ActionErrorDto(false, "RESERVATION_FAILED", "예약할 자원을 선택해 주세요.");
+        }
         AiTraceContext trace = trace(toolContext);
+        LocalDateTime startDateTime = LocalDateTime.parse(startAt);
+        LocalDateTime endDateTime = LocalDateTime.parse(endAt);
         CreateBookingCommand cmd =
-                new CreateBookingCommand(
-                        null,
-                        items,
-                        LocalDateTime.parse(startAt),
-                        LocalDateTime.parse(endAt),
-                        null);
-        String summary = "자원=" + items + ", 시간=" + startAt + "~" + endAt;
+                new CreateBookingCommand(null, items, startDateTime, endDateTime, null);
+        String summary = buildBookingSummary(items, startDateTime, endDateTime);
+        String convId =
+                (trace != null && trace.getConversationId() != null)
+                        ? trace.getConversationId()
+                        : uid + ":default";
+        String reqId =
+                (trace != null && trace.getRequestId() != null) ? trace.getRequestId() : "no-trace";
         PendingAction action =
-                pendingActionStore.createBookingAction(
-                        userId(toolContext),
-                        trace.getConversationId(),
-                        trace.getRequestId(),
-                        cmd,
-                        summary);
-        trace.recordPreparedAction(action.token(), "CREATE_BOOKING", summary);
+                pendingActionStore.createBookingAction(uid, convId, reqId, cmd, summary);
+        if (trace != null) {
+            trace.recordPreparedAction(
+                    action.token(), ACTION_CREATE_BOOKING, summary, INSTRUCTION_BOOKING);
+        }
         record(toolContext, "prepareBooking", start, true, null);
         return new PreparedActionDto(
-                action.token(), "CREATE_BOOKING", summary, "동의 후 다음 턴에서 confirmAction 호출");
+                action.token(), ACTION_CREATE_BOOKING, summary, INSTRUCTION_BOOKING);
     }
 
     @Tool(description = "[1단계] 취소 임시 확인 토큰 발급(미확정). 환불액 안내 후 동의 시 다음 턴에 confirmAction 호출.")
-    public PreparedActionDto prepareCancel(
+    public Object prepareCancel(
             @ToolParam(description = "bookingId") Long bookingId, ToolContext toolContext) {
         emitStatus(toolContext, "prepareCancel", "취소 환불 금액을 확인하고 확인표를 준비하고 있습니다...");
         long start = System.currentTimeMillis();
+        Long uid = userId(toolContext);
+        if (uid == null) {
+            record(toolContext, "prepareCancel", start, false, "FORBIDDEN");
+            return GUEST_FORBIDDEN;
+        }
         AiTraceContext trace = trace(toolContext);
-        CancelPreviewDto preview = bookingQueryPort.previewCancel(userId(toolContext), bookingId);
+        CancelPreviewDto preview = bookingQueryPort.previewCancel(uid, bookingId);
         if (!preview.cancellable()) {
             record(toolContext, "prepareCancel", start, false, preview.reason());
-            return new PreparedActionDto(null, "CANCEL_BOOKING", preview.reason(), "취소 불가");
+            return new PreparedActionDto(null, ACTION_CANCEL_BOOKING, preview.reason(), "취소 불가");
         }
-        String summary =
-                String.format(
-                        "예약 #%d 취소 | 결제 %d원 | 환불 %d원 | 위약금 %d원 (%s)",
-                        bookingId,
-                        preview.paidAmount(),
-                        preview.refundableAmount(),
-                        preview.penaltyAmount(),
-                        preview.reason());
+        String summary = buildCancelSummary(bookingId, preview);
+        String convId =
+                (trace != null && trace.getConversationId() != null)
+                        ? trace.getConversationId()
+                        : uid + ":default";
+        String reqId =
+                (trace != null && trace.getRequestId() != null) ? trace.getRequestId() : "no-trace";
         PendingAction action =
-                pendingActionStore.createCancelAction(
-                        userId(toolContext),
-                        trace.getConversationId(),
-                        trace.getRequestId(),
-                        bookingId,
-                        summary);
-        trace.recordPreparedAction(action.token(), "CANCEL_BOOKING", summary);
+                pendingActionStore.createCancelAction(uid, convId, reqId, bookingId, summary);
+        if (trace != null) {
+            trace.recordPreparedAction(
+                    action.token(), ACTION_CANCEL_BOOKING, summary, INSTRUCTION_CANCEL);
+        }
         record(toolContext, "prepareCancel", start, true, null);
         return new PreparedActionDto(
-                action.token(), "CANCEL_BOOKING", summary, "동의 후 다음 턴에서 confirmAction 호출");
+                action.token(), ACTION_CANCEL_BOOKING, summary, INSTRUCTION_CANCEL);
     }
 
     /** 프론트엔드(Next.js) [확정] 버튼 클릭 시 LLM을 거치지 않고 토큰을 바로 확정 실행합니다. */
-    public Object confirmDirect(Long userId, String scopedConvId, String confirmationToken) {
+    public ConfirmActionResponse confirmDirect(
+            Long userId, String scopedConvId, String confirmationToken) {
+        if (userId == null) {
+            return ConfirmActionResponse.fail("FORBIDDEN", GUEST_FORBIDDEN_MESSAGE);
+        }
         ConsumeResult consumed =
                 pendingActionStore.consume(confirmationToken, userId, scopedConvId, "direct-ui");
         if (!consumed.valid()) {
-            return new ActionErrorDto(false, consumed.errorCode(), consumed.message());
+            return ConfirmActionResponse.fail(
+                    mapPendingErrorCode(consumed.errorCode()), consumed.message());
         }
         PendingAction action = consumed.action();
-        if (action.actionType() == PendingActionStore.ActionType.CREATE_BOOKING) {
-            return bookingCommandPort.createBooking(userId, action.bookingCommand());
+        try {
+            if (action.actionType() == PendingActionStore.ActionType.CREATE_BOOKING) {
+                BookingResultDto res =
+                        bookingCommandPort.createBooking(userId, action.bookingCommand());
+                if (res.success()) {
+                    return ConfirmActionResponse.ok(res.message(), res.bookingId());
+                }
+                return ConfirmActionResponse.fail(
+                        mapBookingErrorCode(res.errorCode()), res.message());
+            }
+            CancelResultDto res =
+                    bookingCommandPort.cancelBooking(
+                            userId, action.token(), action.cancelBookingId());
+            if (res.success()) {
+                return ConfirmActionResponse.ok(res.message(), res.bookingId());
+            }
+            return ConfirmActionResponse.fail(
+                    mapCancelErrorCode(res.errorCode(), res.message()), res.message());
+        } catch (ResponseStatusException ex) {
+            int status = ex.getStatusCode().value();
+            String code =
+                    (status == 404)
+                            ? "NOT_FOUND"
+                            : (status == 401 || status == 403) ? "FORBIDDEN" : "AI_ERROR";
+            String msg = ex.getReason() != null ? ex.getReason() : "요청을 처리하지 못했습니다.";
+            return ConfirmActionResponse.fail(code, msg);
+        } catch (Exception ex) {
+            return ConfirmActionResponse.fail("AI_ERROR", "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
         }
-        return bookingCommandPort.cancelBooking(userId, action.token(), action.cancelBookingId());
     }
 
     @Tool(description = "[2단계] 이전 턴 발급 토큰을 사용자 동의 후 최종 실행. 같은 턴 호출 불가.")
@@ -199,13 +279,19 @@ public class WorkspaceSafeTools {
             ToolContext toolContext) {
         emitStatus(toolContext, "confirmAction", "요청하신 예약/취소를 최종 처리하고 있습니다...");
         long start = System.currentTimeMillis();
+        Long uid = userId(toolContext);
+        if (uid == null) {
+            record(toolContext, "confirmAction", start, false, "FORBIDDEN");
+            return GUEST_FORBIDDEN;
+        }
         AiTraceContext trace = trace(toolContext);
-        ConsumeResult consumed =
-                pendingActionStore.consume(
-                        confirmationToken,
-                        userId(toolContext),
-                        trace.getConversationId(),
-                        trace.getRequestId());
+        String convId =
+                (trace != null && trace.getConversationId() != null)
+                        ? trace.getConversationId()
+                        : uid + ":default";
+        String reqId =
+                (trace != null && trace.getRequestId() != null) ? trace.getRequestId() : "no-trace";
+        ConsumeResult consumed = pendingActionStore.consume(confirmationToken, uid, convId, reqId);
 
         if (!consumed.valid()) {
             record(toolContext, "confirmAction", start, false, consumed.errorCode());
@@ -214,26 +300,132 @@ public class WorkspaceSafeTools {
 
         PendingAction action = consumed.action();
         if (action.actionType() == PendingActionStore.ActionType.CREATE_BOOKING) {
-            BookingResultDto res =
-                    bookingCommandPort.createBooking(userId(toolContext), action.bookingCommand());
+            BookingResultDto res = bookingCommandPort.createBooking(uid, action.bookingCommand());
             record(toolContext, "createBooking", start, res.success(), res.errorCode());
             return res;
         } else {
             CancelResultDto res =
-                    bookingCommandPort.cancelBooking(
-                            userId(toolContext), action.token(), action.cancelBookingId());
+                    bookingCommandPort.cancelBooking(uid, action.token(), action.cancelBookingId());
             record(toolContext, "cancelBooking", start, res.success(), res.errorCode());
             return res;
         }
     }
 
+    private String buildBookingSummary(
+            List<BookingItemRequest> items, LocalDateTime startAt, LocalDateTime endAt) {
+        Map<Long, AvailableResourceDto> resourceMap = Map.of();
+        try {
+            List<AvailableResourceDto> available =
+                    resourceQueryPort.findAvailableResources(
+                            startAt.toLocalDate(),
+                            startAt.toLocalTime(),
+                            endAt.toLocalTime(),
+                            null);
+            if (available != null) {
+                resourceMap =
+                        available.stream()
+                                .collect(
+                                        Collectors.toMap(
+                                                AvailableResourceDto::resourceId,
+                                                Function.identity(),
+                                                (first, second) -> first));
+            }
+        } catch (Exception ignored) {
+            // 자원 조회 실패 시 기본 ID 표기로 안전하게 폴백
+        }
+
+        long minutes = Duration.between(startAt, endAt).toMinutes();
+        boolean allFound = true;
+        int totalAmount = 0;
+        List<String> labels = new ArrayList<>();
+
+        for (BookingItemRequest item : items) {
+            AvailableResourceDto res = resourceMap.get(item.resourceId());
+            String baseName =
+                    (res != null && res.name() != null) ? res.name() : "자원 #" + item.resourceId();
+            int qty = Math.max(1, item.quantity());
+            labels.add(qty > 1 ? baseName + " x" + qty : baseName);
+
+            if (res != null && minutes > 0) {
+                totalAmount += (int) ((res.hourlyAmount() * minutes) / 60L) * qty;
+            } else {
+                allFound = false;
+            }
+        }
+
+        String resourceLabel = String.join(", ", labels);
+        String timeLabel =
+                startAt.format(SUMMARY_DATE_FMT)
+                        + " "
+                        + startAt.format(SUMMARY_TIME_FMT)
+                        + "~"
+                        + endAt.format(SUMMARY_TIME_FMT);
+
+        if (allFound && minutes > 0) {
+            return String.format("%s · %s · %,d원", resourceLabel, timeLabel, totalAmount);
+        }
+        return String.format("%s · %s", resourceLabel, timeLabel);
+    }
+
+    private String buildCancelSummary(Long bookingId, CancelPreviewDto preview) {
+        if (preview.penaltyAmount() > 0) {
+            return String.format(
+                    "예약 #%d 취소 · 환불 %,d원 · 위약금 %,d원 (%s)",
+                    bookingId,
+                    preview.refundableAmount(),
+                    preview.penaltyAmount(),
+                    preview.reason());
+        }
+        return String.format(
+                "예약 #%d 취소 · 환불 %,d원 (%s)",
+                bookingId, preview.refundableAmount(), preview.reason());
+    }
+
+    private String mapPendingErrorCode(String rawCode) {
+        if ("FORBIDDEN".equals(rawCode)) {
+            return "FORBIDDEN";
+        }
+        return "ACTION_EXPIRED";
+    }
+
+    private String mapBookingErrorCode(String rawCode) {
+        if (rawCode == null) {
+            return "RESERVATION_FAILED";
+        }
+        return switch (rawCode) {
+            case "NOT_FOUND", "RESOURCE_NOT_FOUND", "MEMBER_NOT_FOUND", "BOOKING_NOT_FOUND" ->
+                    "NOT_FOUND";
+            case "FORBIDDEN", "UNAUTHORIZED" -> "FORBIDDEN";
+            default -> "RESERVATION_FAILED";
+        };
+    }
+
+    private String mapCancelErrorCode(String rawCode, String message) {
+        if ("NOT_FOUND".equals(rawCode)
+                || "BOOKING_NOT_FOUND".equals(rawCode)
+                || (message != null && message.contains("BOOKING_NOT_FOUND"))) {
+            return "NOT_FOUND";
+        }
+        if ("FORBIDDEN".equals(rawCode) || "UNAUTHORIZED".equals(rawCode)) {
+            return "FORBIDDEN";
+        }
+        return "CANCEL_FAILED";
+    }
+
     private Long userId(ToolContext ctx) {
+        if (ctx == null || ctx.getContext() == null) {
+            return null;
+        }
         Object val = ctx.getContext().get(WorkspaceTools.CTX_USER_ID);
-        return (val instanceof Long id) ? id : 1L;
+        return (val instanceof Long id) ? id : null;
     }
 
     private AiTraceContext trace(ToolContext ctx) {
-        return (AiTraceContext) ctx.getContext().get(WorkspaceTools.CTX_TRACE);
+        if (ctx == null || ctx.getContext() == null) {
+            return null;
+        }
+        Object val = ctx.getContext().get(WorkspaceTools.CTX_TRACE);
+        return (val instanceof AiTraceContext t) ? t : null;
     }
 
     private void emitStatus(ToolContext ctx, String toolName, String message) {
@@ -255,4 +447,21 @@ public class WorkspaceSafeTools {
             String confirmationToken, String actionType, String summary, String instruction) {}
 
     public record ActionErrorDto(boolean success, String errorCode, String message) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ConfirmActionResponse(
+            boolean success, String message, String reservationId, String errorCode) {
+
+        public static ConfirmActionResponse ok(String message, Long reservationId) {
+            return new ConfirmActionResponse(
+                    true,
+                    message,
+                    reservationId != null ? String.valueOf(reservationId) : null,
+                    null);
+        }
+
+        public static ConfirmActionResponse fail(String errorCode, String message) {
+            return new ConfirmActionResponse(false, message, null, errorCode);
+        }
+    }
 }
