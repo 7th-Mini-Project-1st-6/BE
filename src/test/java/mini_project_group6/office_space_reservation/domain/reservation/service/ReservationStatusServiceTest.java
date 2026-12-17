@@ -57,7 +57,7 @@ class ReservationStatusServiceTest {
 
         startAt =
                 LocalDateTime.now()
-                        .plusDays(1)
+                        .plusDays(2)
                         .withHour(10)
                         .withMinute(0)
                         .withSecond(0)

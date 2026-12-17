@@ -179,15 +179,10 @@ public class ReservationService {
 
         LocalDateTime endAt = request.endAt() != null ? request.endAt() : reservation.getEndAt();
 
-        // 예약 변경 가능 시간 검증
-        validateReservationChangeTime(reservation.getStartAt(), startAt, now);
-
+        // 회원 상태 및 이용 정지 여부 검증
         validateMember(member, now);
-        validateReservationTime(room, startAt, endAt, now);
-        validateCapacity(room, attendeeCount);
 
-        validateUpdateOverlap(memberId, roomId, reservationId, startAt, endAt);
-
+        // 예약 변경 가능 시간 검증
         validateReservationChangeTime(reservation.getStartAt(), startAt, now);
 
         // Pro 이용 종료 후 기존 무료 좌석 예약 변경 제한
@@ -201,9 +196,10 @@ public class ReservationService {
                     HttpStatus.CONFLICT, "Pro 이용 기간이 종료된 무료 좌석 예약은 변경할 수 없습니다. 취소만 가능합니다.");
         }
 
-        validateMember(member, now);
         validateReservationTime(room, startAt, endAt, now);
         validateCapacity(room, attendeeCount);
+
+        validateUpdateOverlap(memberId, roomId, reservationId, startAt, endAt);
 
         // 변경된 장비 검증
         List<EquipmentSelection> equipmentSelections =
