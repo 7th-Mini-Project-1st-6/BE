@@ -6,6 +6,8 @@ import static org.mockito.Mockito.*;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
+import mini_project_group6.office_space_reservation.domain.credit.repository.CreditTransactionRepository;
+import mini_project_group6.office_space_reservation.domain.credit.service.CreditService;
 import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.payment.entity.Payment;
@@ -19,7 +21,6 @@ import mini_project_group6.office_space_reservation.domain.room.repository.RoomR
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -39,13 +40,28 @@ class ReservationRefundTest {
     @Mock private ReservationEquipmentService reservationEquipmentService;
     @Mock private ReservationEquipmentRepository reservationEquipmentRepository;
     @Mock private PaymentRepository paymentRepository;
+    @Mock private CreditTransactionRepository creditTransactionRepository;
 
-    @InjectMocks private ReservationService reservationService;
+    private ReservationService reservationService;
 
     private Member member;
 
+    // 실제 크레딧 서비스 및 예약 서비스 초기화
     @BeforeEach
     void setUp() {
+
+        CreditService creditService =
+                new CreditService(memberRepository, creditTransactionRepository);
+
+        reservationService =
+                new ReservationService(
+                        reservationRepository,
+                        roomRepository,
+                        memberRepository,
+                        reservationEquipmentService,
+                        reservationEquipmentRepository,
+                        paymentRepository,
+                        creditService);
 
         member = mock(Member.class, CALLS_REAL_METHODS);
         member.restoreCredit(CREDIT_BALANCE);
@@ -99,6 +115,8 @@ class ReservationRefundTest {
         assertNotNull(payment.getRefundedAt());
 
         verify(reservation).cancel(any(LocalDateTime.class));
+
+        verify(creditTransactionRepository).save(any());
     }
 
     // 24시간 미만 남은 유료 예약 취소 시 환불 없음
@@ -120,6 +138,7 @@ class ReservationRefundTest {
         assertNull(payment.getRefundedAt());
 
         verify(reservation).cancel(any(LocalDateTime.class));
+        verify(creditTransactionRepository, never()).save(any());
     }
 
     // 결제 대기 예약 취소 시 크레딧 변동 없음
@@ -286,6 +305,8 @@ class ReservationRefundTest {
         assertEquals(0L, payment.getRefundedAmount());
 
         verify(reservation).cancel(any(LocalDateTime.class));
+
+        verify(creditTransactionRepository, never()).save(any());
     }
 
     // 예약을 변경해도 반환 마감 시각 이전이면 전액 환불
@@ -310,5 +331,7 @@ class ReservationRefundTest {
 
         assertEquals(PaymentStatus.REFUNDED, payment.getStatus());
         assertEquals(PAYMENT_AMOUNT, payment.getRefundedAmount());
+
+        verify(creditTransactionRepository).save(any());
     }
 }

@@ -11,6 +11,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import mini_project_group6.office_space_reservation.domain.credit.entity.CreditTransactionType;
+import mini_project_group6.office_space_reservation.domain.credit.repository.CreditTransactionRepository;
+import mini_project_group6.office_space_reservation.domain.credit.service.CreditService;
 import mini_project_group6.office_space_reservation.domain.equipment.entity.Equipment;
 import mini_project_group6.office_space_reservation.domain.equipment.repository.EquipmentRepository;
 import mini_project_group6.office_space_reservation.domain.member.Member;
@@ -55,6 +58,8 @@ class PaymentIntegrationTest {
     @Autowired private EquipmentRepository equipmentRepository;
 
     @Autowired private ReservationEquipmentRepository reservationEquipmentRepository;
+    @Autowired private CreditTransactionRepository creditTransactionRepository;
+    @Autowired private CreditService creditService;
 
     private static final long INITIAL_CREDIT = 15000L;
     private static final long PAYMENT_AMOUNT = 10000L;
@@ -569,9 +574,23 @@ class PaymentIntegrationTest {
         assertNull(saved.getConfirmedAt());
     }
 
+    // 외래 키 의존성을 고려한 테스트 데이터 정리
     @AfterEach
     void cleanUp() {
 
+        // 1. 예약 관련 크레딧 거래 원장 삭제
+        for (Long reservationId : reservationIds) {
+            creditTransactionRepository.deleteAllByReservation_Id(reservationId);
+        }
+
+        // 2. 회원 관련 나머지 크레딧 거래 원장 삭제
+        for (Long memberId : memberIds) {
+            creditTransactionRepository.deleteAllByMember_MemberId(memberId);
+        }
+
+        creditTransactionRepository.flush();
+
+        // 3. 결제 및 예약 장비 내역 삭제
         for (Long reservationId : reservationIds) {
 
             paymentRepository.deleteAll(paymentRepository.findAllByReservation_Id(reservationId));
@@ -583,16 +602,112 @@ class PaymentIntegrationTest {
         paymentRepository.flush();
         reservationEquipmentRepository.flush();
 
+        // 4. 예약 삭제
         reservationRepository.deleteAllById(reservationIds);
         reservationRepository.flush();
 
+        // 5. 장비 삭제
         equipmentRepository.deleteAllById(equipmentIds);
         equipmentRepository.flush();
 
+        // 6. 회의실 삭제
         roomRepository.deleteAllById(roomIds);
         roomRepository.flush();
 
+        // 7. 회원 삭제
         memberRepository.deleteAllById(memberIds);
         memberRepository.flush();
+    }
+
+    // 예약 결제 시 크레딧 차감 거래 원장 저장
+    @Test
+    void paymentCreatesCreditTransaction() {
+
+        Reservation reservation = createReservation(member, room, startAt);
+
+        paymentService.payReservation(member.getMemberId(), reservation.getId());
+
+        var response = creditService.getTransactions(member.getMemberId(), 0, 10);
+
+        assertEquals(1L, response.totalElements());
+
+        var transaction = response.content().get(0);
+
+        assertEquals(CreditTransactionType.RESERVATION_PAYMENT, transaction.transactionType());
+
+        assertEquals(reservation.getId(), transaction.reservationId());
+        assertEquals(PAYMENT_AMOUNT, transaction.amount());
+        assertEquals(INITIAL_CREDIT, transaction.balanceBefore());
+
+        assertEquals(INITIAL_CREDIT - PAYMENT_AMOUNT, transaction.balanceAfter());
+    }
+
+    // 예약 취소 및 반환으로 충전 상한 초과 허용
+    @Test
+    void refundCanExceedMaximumChargeBalance() {
+
+        Reservation reservation = createReservation(member, room, startAt);
+
+        paymentService.payReservation(member.getMemberId(), reservation.getId());
+
+        // 결제 이후 잔액을 100,000까지 충전
+        creditService.chargeCredit(member.getMemberId(), 95000L);
+
+        assertEquals(100000L, getCreditBalance(member.getMemberId()));
+
+        reservationService.cancelReservation(member.getMemberId(), reservation.getId());
+
+        assertEquals(110000L, getCreditBalance(member.getMemberId()));
+
+        var response = creditService.getTransactions(member.getMemberId(), 0, 10);
+
+        assertEquals(3L, response.totalElements());
+
+        var transaction = response.content().get(0);
+
+        assertEquals(CreditTransactionType.RESERVATION_REFUND, transaction.transactionType());
+
+        assertEquals(reservation.getId(), transaction.reservationId());
+        assertEquals(PAYMENT_AMOUNT, transaction.amount());
+        assertEquals(100000L, transaction.balanceBefore());
+        assertEquals(110000L, transaction.balanceAfter());
+
+        assertEquals(0L, creditService.getBalance(member.getMemberId()).chargeableAmount());
+
+        assertThrows(
+                ResponseStatusException.class,
+                () -> creditService.chargeCredit(member.getMemberId(), 1L));
+    }
+
+    // 중복 예약 취소 시 반환 거래 원장 중복 저장 방지
+    @Test
+    void preventsDuplicateRefundTransaction() {
+
+        Reservation reservation = createReservation(member, room, startAt);
+
+        paymentService.payReservation(member.getMemberId(), reservation.getId());
+
+        reservationService.cancelReservation(member.getMemberId(), reservation.getId());
+
+        assertThrows(
+                ResponseStatusException.class,
+                () ->
+                        reservationService.cancelReservation(
+                                member.getMemberId(), reservation.getId()));
+
+        var response = creditService.getTransactions(member.getMemberId(), 0, 10);
+
+        assertEquals(2L, response.totalElements());
+
+        long refundCount =
+                response.content().stream()
+                        .filter(transaction ->
+                                transaction.transactionType()
+                                        == CreditTransactionType.RESERVATION_REFUND)
+                        .count();
+
+        assertEquals(1L, refundCount);
+
+        assertEquals(INITIAL_CREDIT, getCreditBalance(member.getMemberId()));
     }
 }

@@ -3,6 +3,7 @@ package mini_project_group6.office_space_reservation.domain.payment.service;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.credit.service.CreditService;
 import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.payment.dto.PaymentResponse;
@@ -27,6 +28,7 @@ public class PaymentService {
     private final ReservationRepository reservationRepository;
     private final ReservationService reservationService;
     private final MemberRepository memberRepository;
+    private final CreditService creditService;
 
     // 예약 결제
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -71,12 +73,9 @@ public class PaymentService {
         // 6. 예약 조건, 회원 등급 및 요금 재검증 후 예약 확정
         reservationService.confirmPaidReservation(reservation, memberId, now);
 
-        // 7. 검증된 금액만큼 크레딧 차감
-        try {
-            member.deductCredit(amount);
-        } catch (IllegalStateException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
-        }
+        // 7. 크레딧 차감 및 거래 원장 저장
+        creditService.deductReservationCredit(member, reservation, amount);
+
         // 8. 결제 정보 생성
         Payment payment = new Payment(reservation, amount);
 

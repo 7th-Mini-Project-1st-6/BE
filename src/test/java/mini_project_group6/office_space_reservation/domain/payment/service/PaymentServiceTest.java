@@ -7,6 +7,8 @@ import static org.mockito.Mockito.*;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import mini_project_group6.office_space_reservation.domain.credit.repository.CreditTransactionRepository;
+import mini_project_group6.office_space_reservation.domain.credit.service.CreditService;
 import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.payment.entity.Payment;
@@ -19,7 +21,6 @@ import mini_project_group6.office_space_reservation.domain.reservation.service.R
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -38,10 +39,26 @@ class PaymentServiceTest {
 
     @Mock private Member member;
 
-    @InjectMocks private PaymentService paymentService;
+    @Mock private CreditTransactionRepository creditTransactionRepository;
 
+    private CreditService creditService;
+
+    private PaymentService paymentService;
+
+    // 실제 크레딧 서비스 및 결제 서비스 초기화
     @BeforeEach
     void setUp() {
+
+        creditService = spy(new CreditService(memberRepository, creditTransactionRepository));
+
+        paymentService =
+                new PaymentService(
+                        paymentRepository,
+                        reservationRepository,
+                        reservationService,
+                        memberRepository,
+                        creditService);
+
         lenient().when(memberRepository.findMemberForUpdate(10L)).thenReturn(Optional.of(member));
     }
 
@@ -66,6 +83,7 @@ class PaymentServiceTest {
 
         when(reservation.getId()).thenReturn(1L);
         when(reservation.getTotalAmount()).thenReturn(10000L);
+        when(member.getCreditBalance()).thenReturn(10000L, 0L);
 
         when(paymentRepository.existsByReservation_IdAndStatus(1L, PaymentStatus.PAID))
                 .thenReturn(false);
@@ -84,6 +102,8 @@ class PaymentServiceTest {
         verify(paymentRepository).saveAndFlush(any(Payment.class));
 
         verify(member).deductCredit(10000L);
+
+        verify(creditTransactionRepository).save(any());
     }
 
     // 이미 결제된 예약
@@ -304,7 +324,7 @@ class PaymentServiceTest {
         verifyNoInteractions(paymentRepository);
     }
 
-    // 예약 확정 시점의 검증이 완료된 후 크레딧 차감
+    // 예약 확정 시점의 검증이 완료된 후 크레딧 차감 및 원장 저장
     @Test
     void validatesReservationBeforeDeductingCredit() {
 
@@ -313,18 +333,29 @@ class PaymentServiceTest {
         when(reservation.getId()).thenReturn(1L);
         when(reservation.getTotalAmount()).thenReturn(10000L);
 
+        when(member.getCreditBalance()).thenReturn(10000L, 0L);
+
         when(paymentRepository.saveAndFlush(any(Payment.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         paymentService.payReservation(10L, 1L);
 
-        var order = inOrder(reservationService, member, paymentRepository);
+        var order =
+                inOrder(
+                        reservationService,
+                        creditService,
+                        creditTransactionRepository,
+                        paymentRepository);
 
         order.verify(reservationService).confirmPaidReservation(eq(reservation), eq(10L), any());
 
-        order.verify(member).deductCredit(10000L);
+        order.verify(creditService).deductReservationCredit(member, reservation, 10000L);
+
+        order.verify(creditTransactionRepository).save(any());
 
         order.verify(paymentRepository).saveAndFlush(any(Payment.class));
+
+        verify(member).deductCredit(10000L);
     }
 
     // 확정 시점 요금이 변경된 경우 크레딧 차감 없이 결제 실패

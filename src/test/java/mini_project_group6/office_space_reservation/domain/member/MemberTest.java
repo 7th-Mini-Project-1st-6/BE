@@ -185,4 +185,85 @@ class MemberTest {
             member.recordNoShow(now);
         }
     }
+
+    // 정상적인 크레딧 충전 검증
+    @Test
+    void chargeCreditSuccess() {
+
+        Member member = new Member("test-user", "password");
+
+        member.chargeCredit(50000L);
+
+        assertEquals(50000L, member.getCreditBalance());
+    }
+
+    // 최대 충전 한도까지 충전 허용
+    @Test
+    void chargeCreditExactlyAtLimit() {
+
+        Member member = new Member("test-user", "password");
+
+        member.chargeCredit(90000L);
+        member.chargeCredit(10000L);
+
+        assertEquals(100000L, member.getCreditBalance());
+    }
+
+    // 충전 후 최대 보유 한도 초과 방지
+    @Test
+    void cannotChargeCreditOverLimit() {
+
+        Member member = new Member("test-user", "password");
+
+        member.chargeCredit(90000L);
+
+        assertThrows(IllegalStateException.class, () -> member.chargeCredit(10001L));
+
+        assertEquals(90000L, member.getCreditBalance());
+    }
+
+    // 0 이하의 크레딧 충전 방지
+    @Test
+    void cannotChargeInvalidAmount() {
+
+        Member member = new Member("test-user", "password");
+
+        assertThrows(IllegalArgumentException.class, () -> member.chargeCredit(0L));
+
+        assertThrows(IllegalArgumentException.class, () -> member.chargeCredit(-1000L));
+
+        assertEquals(0L, member.getCreditBalance());
+    }
+
+    // 예약 반환으로 최대 충전 한도를 초과하는 것은 허용
+    @Test
+    void refundCanExceedChargeLimit() {
+
+        Member member = new Member("test-user", "password");
+
+        member.chargeCredit(100000L);
+        member.restoreCredit(5000L);
+
+        assertEquals(105000L, member.getCreditBalance());
+    }
+
+    // 반환으로 충전 한도를 초과한 회원의 추가 충전 방지
+    @Test
+    void cannotChargeWhenBalanceExceedsLimit() {
+
+        Member member = new Member("test-user", "password");
+
+        member.chargeCredit(100000L);
+        member.restoreCredit(5000L);
+
+        assertThrows(IllegalStateException.class, () -> member.chargeCredit(1L));
+
+        assertEquals(105000L, member.getCreditBalance());
+
+        // 잔액이 한도 미만으로 내려가면 다시 충전 가능
+        member.deductCredit(10000L);
+        member.chargeCredit(5000L);
+
+        assertEquals(100000L, member.getCreditBalance());
+    }
 }
