@@ -44,8 +44,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class WorkspaceSafeTools {
 
-    public static final String ACTION_CREATE_RESERVATION = "CREATE_RESERVATION";
-    public static final String ACTION_CANCEL_RESERVATION = "CANCEL_RESERVATION";
+    public static final String ACTION_CREATE_BOOKING = "CREATE_BOOKING";
+    public static final String ACTION_CANCEL_BOOKING = "CANCEL_BOOKING";
     private static final String INSTRUCTION_BOOKING = "내용이 맞으면 [예약 확정]을 눌러 주세요.";
     private static final String INSTRUCTION_CANCEL = "내용이 맞으면 [취소 확정]을 눌러 주세요.";
     private static final String GUEST_FORBIDDEN_MESSAGE = "로그인이 필요한 기능입니다. 로그인 후 이용해 주세요.";
@@ -188,11 +188,11 @@ public class WorkspaceSafeTools {
                 pendingActionStore.createBookingAction(uid, convId, reqId, cmd, summary);
         if (trace != null) {
             trace.recordPreparedAction(
-                    action.token(), ACTION_CREATE_RESERVATION, summary, INSTRUCTION_BOOKING);
+                    action.token(), ACTION_CREATE_BOOKING, summary, INSTRUCTION_BOOKING);
         }
         record(toolContext, "prepareBooking", start, true, null);
         return new PreparedActionDto(
-                action.token(), ACTION_CREATE_RESERVATION, summary, INSTRUCTION_BOOKING);
+                action.token(), ACTION_CREATE_BOOKING, summary, INSTRUCTION_BOOKING);
     }
 
     @Tool(description = "[1단계] 취소 임시 확인 토큰 발급(미확정). 환불액 안내 후 동의 시 다음 턴에 confirmAction 호출.")
@@ -209,8 +209,7 @@ public class WorkspaceSafeTools {
         CancelPreviewDto preview = bookingQueryPort.previewCancel(uid, bookingId);
         if (!preview.cancellable()) {
             record(toolContext, "prepareCancel", start, false, preview.reason());
-            return new PreparedActionDto(
-                    null, ACTION_CANCEL_RESERVATION, preview.reason(), "취소 불가");
+            return new PreparedActionDto(null, ACTION_CANCEL_BOOKING, preview.reason(), "취소 불가");
         }
         String summary = buildCancelSummary(bookingId, preview);
         String convId =
@@ -223,11 +222,11 @@ public class WorkspaceSafeTools {
                 pendingActionStore.createCancelAction(uid, convId, reqId, bookingId, summary);
         if (trace != null) {
             trace.recordPreparedAction(
-                    action.token(), ACTION_CANCEL_RESERVATION, summary, INSTRUCTION_CANCEL);
+                    action.token(), ACTION_CANCEL_BOOKING, summary, INSTRUCTION_CANCEL);
         }
         record(toolContext, "prepareCancel", start, true, null);
         return new PreparedActionDto(
-                action.token(), ACTION_CANCEL_RESERVATION, summary, INSTRUCTION_CANCEL);
+                action.token(), ACTION_CANCEL_BOOKING, summary, INSTRUCTION_CANCEL);
     }
 
     /** 프론트엔드(Next.js) [확정] 버튼 클릭 시 LLM을 거치지 않고 토큰을 바로 확정 실행합니다. */
@@ -244,7 +243,7 @@ public class WorkspaceSafeTools {
         }
         PendingAction action = consumed.action();
         try {
-            if (action.actionType() == PendingActionStore.ActionType.CREATE_RESERVATION) {
+            if (action.actionType() == PendingActionStore.ActionType.CREATE_BOOKING) {
                 BookingResultDto res =
                         bookingCommandPort.createBooking(userId, action.bookingCommand());
                 if (res.success()) {
@@ -300,7 +299,7 @@ public class WorkspaceSafeTools {
         }
 
         PendingAction action = consumed.action();
-        if (action.actionType() == PendingActionStore.ActionType.CREATE_RESERVATION) {
+        if (action.actionType() == PendingActionStore.ActionType.CREATE_BOOKING) {
             BookingResultDto res = bookingCommandPort.createBooking(uid, action.bookingCommand());
             record(toolContext, "createBooking", start, res.success(), res.errorCode());
             return res;

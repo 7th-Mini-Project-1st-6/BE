@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
 public class PendingActionStore {
 
     public enum ActionType {
-        CREATE_RESERVATION,
-        CANCEL_RESERVATION
+        CREATE_BOOKING,
+        CANCEL_BOOKING
     }
 
     public record PendingAction(
@@ -55,7 +55,7 @@ public class PendingActionStore {
                         userId,
                         conversationId,
                         requestId,
-                        ActionType.CREATE_RESERVATION,
+                        ActionType.CREATE_BOOKING,
                         withIdem,
                         null,
                         summary);
@@ -72,7 +72,7 @@ public class PendingActionStore {
                         userId,
                         conversationId,
                         requestId,
-                        ActionType.CANCEL_RESERVATION,
+                        ActionType.CANCEL_BOOKING,
                         null,
                         bookingId,
                         summary);

@@ -55,7 +55,7 @@ class AiFrontendContractTest {
     }
 
     @Test
-    void prepareBooking_emitsCreateReservationWithInstructionAndKoreanSummary() {
+    void prepareBooking_emitsCreateBookingWithInstructionAndKoreanSummary() {
         LocalDate targetDate = LocalDate.now(KST).plusDays(3);
         String startAt = targetDate + "T14:00";
         String endAt = targetDate + "T16:00";
@@ -69,7 +69,7 @@ class AiFrontendContractTest {
             assertThat(raw).isInstanceOf(PreparedActionDto.class);
             PreparedActionDto dto = (PreparedActionDto) raw;
             assertThat(dto.confirmationToken()).startsWith("tok_");
-            assertThat(dto.actionType()).isEqualTo("CREATE_RESERVATION");
+            assertThat(dto.actionType()).isEqualTo("CREATE_BOOKING");
             assertThat(dto.instruction()).isEqualTo("내용이 맞으면 [예약 확정]을 눌러 주세요.");
             assertThat(dto.summary())
                     .contains("6인실 A")
@@ -80,7 +80,7 @@ class AiFrontendContractTest {
             PreparedActionEvent event = trace.getPreparedAction();
             assertThat(event).isNotNull();
             assertThat(event.confirmationToken()).isEqualTo(dto.confirmationToken());
-            assertThat(event.actionType()).isEqualTo("CREATE_RESERVATION");
+            assertThat(event.actionType()).isEqualTo("CREATE_BOOKING");
             assertThat(event.summary()).isEqualTo(dto.summary());
             assertThat(event.instruction()).isEqualTo("내용이 맞으면 [예약 확정]을 눌러 주세요.");
         }
@@ -107,7 +107,7 @@ class AiFrontendContractTest {
     }
 
     @Test
-    void prepareCancel_emitsCancelReservationWithInstructionAndKoreanSummary() {
+    void prepareCancel_emitsCancelBookingWithInstructionAndKoreanSummary() {
         try (AiTraceContext trace = AiTraceContext.start(1L, "1:conv-cancel")) {
             ToolContext ctx = toolContext(1L, trace);
             Object raw = safeTools.prepareCancel(1001L, ctx);
@@ -115,13 +115,13 @@ class AiFrontendContractTest {
             assertThat(raw).isInstanceOf(PreparedActionDto.class);
             PreparedActionDto dto = (PreparedActionDto) raw;
             assertThat(dto.confirmationToken()).startsWith("tok_");
-            assertThat(dto.actionType()).isEqualTo("CANCEL_RESERVATION");
+            assertThat(dto.actionType()).isEqualTo("CANCEL_BOOKING");
             assertThat(dto.instruction()).isEqualTo("내용이 맞으면 [취소 확정]을 눌러 주세요.");
             assertThat(dto.summary()).contains("예약 #1001 취소").contains("환불 20,000원");
 
             PreparedActionEvent event = trace.getPreparedAction();
             assertThat(event).isNotNull();
-            assertThat(event.actionType()).isEqualTo("CANCEL_RESERVATION");
+            assertThat(event.actionType()).isEqualTo("CANCEL_BOOKING");
             assertThat(event.instruction()).isEqualTo("내용이 맞으면 [취소 확정]을 눌러 주세요.");
         }
     }
