@@ -29,6 +29,7 @@ public class PolicySearchTool {
                 && toolContext.getContext().get(WorkspaceTools.CTX_TRACE)
                         instanceof AiTraceContext t) {
             trace = t;
+            trace.emitStatus("TOOL", "searchWorkspacePolicy", "운영 규정을 검색하고 있습니다...");
         }
         return switch (aiProperties.getEvalMode()) {
             case V3 -> policySearchService.searchV3(query, category, trace);

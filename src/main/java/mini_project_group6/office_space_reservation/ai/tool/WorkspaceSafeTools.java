@@ -43,6 +43,7 @@ public class WorkspaceSafeTools {
 
     @Tool(description = "내 등급(BASIC/PRO), 잔액, 노쇼 횟수, 정지 여부 조회.")
     public MemberStatusDto getMyStatusAndBalance(ToolContext toolContext) {
+        emitStatus(toolContext, "getMyStatusAndBalance", "회원 등급과 이용 상태를 확인하고 있습니다...");
         long start = System.currentTimeMillis();
         MemberStatusDto dto = memberStatusPort.getMemberStatus(userId(toolContext));
         record(toolContext, "getMyStatusAndBalance", start, true, null);
@@ -53,6 +54,7 @@ public class WorkspaceSafeTools {
     public List<PenaltyRecordDto> getMyPenaltyHistory(
             @ToolParam(description = "최대 건수(기본5)", required = false) Integer limit,
             ToolContext toolContext) {
+        emitStatus(toolContext, "getMyPenaltyHistory", "최근 노쇼 및 패널티 이력을 조회하고 있습니다...");
         long start = System.currentTimeMillis();
         int safeLimit = (limit == null || limit <= 0) ? 5 : limit;
         List<PenaltyRecordDto> list =
@@ -68,6 +70,7 @@ public class WorkspaceSafeTools {
             @ToolParam(description = "HH:mm") String endTime,
             @ToolParam(description = "SEAT|ROOM|EQUIPMENT", required = false) String typeFilter,
             ToolContext toolContext) {
+        emitStatus(toolContext, "findAvailableResources", "예약 가능한 좌석·회의실·장비를 조회하고 있습니다...");
         long start = System.currentTimeMillis();
         ResourceType type =
                 (typeFilter == null || typeFilter.isBlank())
@@ -89,6 +92,7 @@ public class WorkspaceSafeTools {
                     String statusFilter,
             @ToolParam(description = "최대 건수(기본5)", required = false) Integer limit,
             ToolContext toolContext) {
+        emitStatus(toolContext, "getMyBookings", "내 예약 목록을 조회하고 있습니다...");
         long start = System.currentTimeMillis();
         int safeLimit = (limit == null || limit <= 0) ? 5 : limit;
         List<BookingSummaryDto> list =
@@ -101,6 +105,7 @@ public class WorkspaceSafeTools {
     @Tool(description = "예약 취소 시 환불액·위약금 사전 계산.")
     public CancelPreviewDto previewCancelBooking(
             @ToolParam(description = "bookingId") Long bookingId, ToolContext toolContext) {
+        emitStatus(toolContext, "previewCancelBooking", "취소 가능 여부와 환불 금액을 계산하고 있습니다...");
         long start = System.currentTimeMillis();
         CancelPreviewDto preview = bookingQueryPort.previewCancel(userId(toolContext), bookingId);
         record(
@@ -118,6 +123,7 @@ public class WorkspaceSafeTools {
             @ToolParam(description = "YYYY-MM-DDTHH:mm") String startAt,
             @ToolParam(description = "YYYY-MM-DDTHH:mm") String endAt,
             ToolContext toolContext) {
+        emitStatus(toolContext, "prepareBooking", "예약 내용을 정리하고 확인표를 준비하고 있습니다...");
         long start = System.currentTimeMillis();
         AiTraceContext trace = trace(toolContext);
         CreateBookingCommand cmd =
@@ -135,6 +141,7 @@ public class WorkspaceSafeTools {
                         trace.getRequestId(),
                         cmd,
                         summary);
+        trace.recordPreparedAction(action.token(), "CREATE_BOOKING", summary);
         record(toolContext, "prepareBooking", start, true, null);
         return new PreparedActionDto(
                 action.token(), "CREATE_BOOKING", summary, "동의 후 다음 턴에서 confirmAction 호출");
@@ -143,6 +150,7 @@ public class WorkspaceSafeTools {
     @Tool(description = "[1단계] 취소 임시 확인 토큰 발급(미확정). 환불액 안내 후 동의 시 다음 턴에 confirmAction 호출.")
     public PreparedActionDto prepareCancel(
             @ToolParam(description = "bookingId") Long bookingId, ToolContext toolContext) {
+        emitStatus(toolContext, "prepareCancel", "취소 환불 금액을 확인하고 확인표를 준비하고 있습니다...");
         long start = System.currentTimeMillis();
         AiTraceContext trace = trace(toolContext);
         CancelPreviewDto preview = bookingQueryPort.previewCancel(userId(toolContext), bookingId);
@@ -165,15 +173,31 @@ public class WorkspaceSafeTools {
                         trace.getRequestId(),
                         bookingId,
                         summary);
+        trace.recordPreparedAction(action.token(), "CANCEL_BOOKING", summary);
         record(toolContext, "prepareCancel", start, true, null);
         return new PreparedActionDto(
                 action.token(), "CANCEL_BOOKING", summary, "동의 후 다음 턴에서 confirmAction 호출");
+    }
+
+    /** 프론트엔드(Next.js) [확정] 버튼 클릭 시 LLM을 거치지 않고 토큰을 바로 확정 실행합니다. */
+    public Object confirmDirect(Long userId, String scopedConvId, String confirmationToken) {
+        ConsumeResult consumed =
+                pendingActionStore.consume(confirmationToken, userId, scopedConvId, "direct-ui");
+        if (!consumed.valid()) {
+            return new ActionErrorDto(false, consumed.errorCode(), consumed.message());
+        }
+        PendingAction action = consumed.action();
+        if (action.actionType() == PendingActionStore.ActionType.CREATE_BOOKING) {
+            return bookingCommandPort.createBooking(userId, action.bookingCommand());
+        }
+        return bookingCommandPort.cancelBooking(userId, action.token(), action.cancelBookingId());
     }
 
     @Tool(description = "[2단계] 이전 턴 발급 토큰을 사용자 동의 후 최종 실행. 같은 턴 호출 불가.")
     public Object confirmAction(
             @ToolParam(description = "confirmationToken") String confirmationToken,
             ToolContext toolContext) {
+        emitStatus(toolContext, "confirmAction", "요청하신 예약/취소를 최종 처리하고 있습니다...");
         long start = System.currentTimeMillis();
         AiTraceContext trace = trace(toolContext);
         ConsumeResult consumed =
@@ -210,6 +234,13 @@ public class WorkspaceSafeTools {
 
     private AiTraceContext trace(ToolContext ctx) {
         return (AiTraceContext) ctx.getContext().get(WorkspaceTools.CTX_TRACE);
+    }
+
+    private void emitStatus(ToolContext ctx, String toolName, String message) {
+        AiTraceContext t = trace(ctx);
+        if (t != null) {
+            t.emitStatus("TOOL", toolName, message);
+        }
     }
 
     private void record(
