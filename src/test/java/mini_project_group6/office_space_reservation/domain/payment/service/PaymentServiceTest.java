@@ -182,9 +182,7 @@ class PaymentServiceTest {
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
         assertEquals("보유 크레딧이 부족합니다.", exception.getReason());
-
-        verify(reservationService, never()).confirmPaidReservation(any(), any(), any());
-
+        verify(reservationService).confirmPaidReservation(eq(reservation), eq(10L), any());
         verify(paymentRepository, never()).saveAndFlush(any());
     }
 
@@ -304,5 +302,53 @@ class PaymentServiceTest {
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
 
         verifyNoInteractions(paymentRepository);
+    }
+
+    // 예약 확정 시점의 검증이 완료된 후 크레딧 차감
+    @Test
+    void validatesReservationBeforeDeductingCredit() {
+
+        Reservation reservation = createReservation(ReservationStatus.PENDING_PAYMENT);
+
+        when(reservation.getId()).thenReturn(1L);
+        when(reservation.getTotalAmount()).thenReturn(10000L);
+
+        when(paymentRepository.saveAndFlush(any(Payment.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        paymentService.payReservation(10L, 1L);
+
+        var order = inOrder(reservationService, member, paymentRepository);
+
+        order.verify(reservationService).confirmPaidReservation(eq(reservation), eq(10L), any());
+
+        order.verify(member).deductCredit(10000L);
+
+        order.verify(paymentRepository).saveAndFlush(any(Payment.class));
+    }
+
+    // 확정 시점 요금이 변경된 경우 크레딧 차감 없이 결제 실패
+    @Test
+    void doesNotDeductCreditWhenPriceChanges() {
+
+        Reservation reservation = createReservation(ReservationStatus.PENDING_PAYMENT);
+
+        when(reservation.getTotalAmount()).thenReturn(10000L);
+
+        doThrow(
+                        new ResponseStatusException(
+                                HttpStatus.CONFLICT, "예약 요금이 변경되었습니다. 취소한 뒤 다시 예약해 주세요."))
+                .when(reservationService)
+                .confirmPaidReservation(eq(reservation), eq(10L), any());
+
+        ResponseStatusException exception =
+                assertThrows(
+                        ResponseStatusException.class,
+                        () -> paymentService.payReservation(10L, 1L));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+
+        verify(member, never()).deductCredit(anyLong());
+        verify(paymentRepository, never()).saveAndFlush(any());
     }
 }

@@ -274,4 +274,95 @@ class ReservationPolicyIntegrationTest {
         assertEquals(PaymentStatus.PAID, payments.get(0).getStatus());
         assertEquals(0L, payments.get(0).getRefundedAmount());
     }
+
+    // Pro 종료 후 무료 좌석 변경 불가
+    @Test
+    void cannotUpdateFreeSeatAfterProEnds() {
+
+        Room seat =
+                roomRepository.saveAndFlush(
+                        new Room(
+                                "pro-seat-" + UUID.randomUUID(),
+                                1,
+                                RoomType.SEAT,
+                                1,
+                                750L,
+                                List.of(),
+                                "Pro 무료 좌석 테스트"));
+
+        member.changeGrade(MemberGrade.PRO);
+
+        Reservation reservation =
+                new Reservation(
+                        member,
+                        seat,
+                        "Pro 무료 좌석",
+                        1,
+                        startAt,
+                        startAt.plusHours(1),
+                        MemberGrade.PRO,
+                        0L);
+
+        reservation.confirm(LocalDateTime.now());
+        reservationRepository.saveAndFlush(reservation);
+
+        // Pro 이용 종료 상황 구성
+        member.changeGrade(MemberGrade.BASIC);
+        memberRepository.flush();
+
+        ResponseStatusException exception =
+                assertThrows(
+                        ResponseStatusException.class,
+                        () -> updateSchedule(reservation.getId(), startAt.plusDays(1)));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+
+        assertEquals("Pro 이용 기간이 종료된 무료 좌석 예약은 변경할 수 없습니다. 취소만 가능합니다.", exception.getReason());
+    }
+
+    // Pro 종료 후에도 무료 좌석 취소 가능
+    @Test
+    void canCancelFreeSeatAfterProEnds() {
+
+        Room seat =
+                roomRepository.saveAndFlush(
+                        new Room(
+                                "pro-seat-" + UUID.randomUUID(),
+                                1,
+                                RoomType.SEAT,
+                                1,
+                                750L,
+                                List.of(),
+                                "Pro 무료 좌석 취소 테스트"));
+
+        member.changeGrade(MemberGrade.PRO);
+
+        Reservation reservation =
+                new Reservation(
+                        member,
+                        seat,
+                        "Pro 무료 좌석",
+                        1,
+                        startAt,
+                        startAt.plusHours(1),
+                        MemberGrade.PRO,
+                        0L);
+
+        reservation.confirm(LocalDateTime.now());
+        reservationRepository.saveAndFlush(reservation);
+
+        member.changeGrade(MemberGrade.BASIC);
+        memberRepository.flush();
+
+        reservationService.cancelReservation(member.getMemberId(), reservation.getId());
+
+        Reservation saved = reloadReservation(reservation.getId());
+
+        assertEquals(ReservationStatus.CANCELLED, saved.getStatus());
+
+        assertEquals(MemberGrade.PRO, saved.getPlanAtBooking());
+        assertEquals(INITIAL_CREDIT, getCreditBalance());
+
+        assertTrue(paymentRepository.findAllByReservation_Id(saved.getId()).isEmpty());
+    }
 }
