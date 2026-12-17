@@ -50,7 +50,9 @@ class ReservationRefundTest {
         member = mock(Member.class, CALLS_REAL_METHODS);
         member.restoreCredit(CREDIT_BALANCE);
 
-        when(memberRepository.findMemberForUpdate(MEMBER_ID)).thenReturn(Optional.of(member));
+        lenient()
+                .when(memberRepository.findMemberForUpdate(MEMBER_ID))
+                .thenReturn(Optional.of(member));
     }
 
     // 본인 예약 조회 설정
@@ -230,5 +232,35 @@ class ReservationRefundTest {
         assertEquals(CREDIT_BALANCE, member.getCreditBalance());
 
         verifyNoInteractions(paymentRepository);
+    }
+
+    // 예약 시작 정확히 24시간 전 취소
+    @Test
+    void refundEligibleExactly24HoursBefore() {
+
+        LocalDateTime now = LocalDateTime.of(2026, 12, 17, 10, 0);
+        LocalDateTime startAt = now.plusHours(24);
+
+        assertTrue(ReservationService.isRefundEligible(startAt, now));
+    }
+
+    // 예약 시작 24시간 1초 전 취소
+    @Test
+    void refundEligibleMoreThan24HoursBefore() {
+
+        LocalDateTime now = LocalDateTime.of(2026, 12, 17, 10, 0);
+        LocalDateTime startAt = now.plusHours(24).plusSeconds(1);
+
+        assertTrue(ReservationService.isRefundEligible(startAt, now));
+    }
+
+    // 예약 시작 23시간 59분 59초 전 취소
+    @Test
+    void refundNotEligibleLessThan24HoursBefore() {
+
+        LocalDateTime now = LocalDateTime.of(2026, 12, 17, 10, 0);
+        LocalDateTime startAt = now.plusHours(24).minusSeconds(1);
+
+        assertFalse(ReservationService.isRefundEligible(startAt, now));
     }
 }
