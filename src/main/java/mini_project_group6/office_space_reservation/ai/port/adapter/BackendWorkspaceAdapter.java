@@ -2,7 +2,6 @@ package mini_project_group6.office_space_reservation.ai.port.adapter;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -360,11 +359,11 @@ public class BackendWorkspaceAdapter
         return (roomType == RoomType.SEAT) ? ResourceType.SEAT : ResourceType.ROOM;
     }
 
-    private int toHourlyAmount(BigDecimal pricePer30min) {
+    private int toHourlyAmount(Long pricePer30min) {
         if (pricePer30min == null) {
             return 0;
         }
-        return pricePer30min.multiply(BigDecimal.valueOf(2)).intValue();
+        return Math.toIntExact(pricePer30min * 2);
     }
 
     private String mapErrorCode(ResponseStatusException ex) {
