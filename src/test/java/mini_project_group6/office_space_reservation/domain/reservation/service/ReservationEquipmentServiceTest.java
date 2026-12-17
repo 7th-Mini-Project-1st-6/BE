@@ -3,7 +3,6 @@ package mini_project_group6.office_space_reservation.domain.reservation.service;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -43,22 +42,14 @@ class ReservationEquipmentServiceTest {
                 new ReservationEquipmentService(
                         equipmentRepository, reservationEquipmentRepository);
 
-        room =
-                new Room(
-                        "회의실 A",
-                        1,
-                        RoomType.MEETING_ROOM,
-                        4,
-                        BigDecimal.valueOf(5000),
-                        List.of(),
-                        "테스트 회의실");
+        room = new Room("회의실 A", 1, RoomType.MEETING_ROOM, 4, 5000L, List.of(), "테스트 회의실");
 
         equipment = mock(Equipment.class);
 
         when(equipment.getId()).thenReturn(1L);
         when(equipment.getName()).thenReturn("빔프로젝터");
         when(equipment.getTotalQuantity()).thenReturn(5);
-        when(equipment.getPricePer30min()).thenReturn(BigDecimal.valueOf(2000));
+        when(equipment.getPricePer30min()).thenReturn(2000L);
 
         when(equipmentRepository.findActiveEquipmentForUpdate(1L))
                 .thenReturn(Optional.of(equipment));
@@ -88,12 +79,11 @@ class ReservationEquipmentServiceTest {
     @Test
     void calculateEquipmentAmount() {
 
-        List<EquipmentSelection> selections =
-                List.of(new EquipmentSelection(equipment, 2, BigDecimal.valueOf(2000)));
+        List<EquipmentSelection> selections = List.of(new EquipmentSelection(equipment, 2, 2000L));
 
-        BigDecimal amount = service.calculateAmount(selections, startAt, endAt);
+        Long amount = service.calculateAmount(selections, startAt, endAt);
 
-        assertEquals(0, BigDecimal.valueOf(16000).compareTo(amount));
+        assertEquals(16000L, amount);
     }
 
     // 장비 대여가 없는 경우
@@ -105,8 +95,7 @@ class ReservationEquipmentServiceTest {
 
         assertTrue(selections.isEmpty());
 
-        assertEquals(
-                0, BigDecimal.ZERO.compareTo(service.calculateAmount(selections, startAt, endAt)));
+        assertEquals(0L, service.calculateAmount(selections, startAt, endAt));
     }
 
     // 정상적인 장비 대여 신청
@@ -129,8 +118,7 @@ class ReservationEquipmentServiceTest {
     @Test
     void seatCannotRentEquipment() {
 
-        Room seat =
-                new Room("좌석 A", 1, RoomType.SEAT, 1, BigDecimal.valueOf(1000), List.of(), null);
+        Room seat = new Room("좌석 A", 1, RoomType.SEAT, 1, 1000L, List.of(), null);
 
         ResponseStatusException exception =
                 assertThrows(
@@ -313,7 +301,7 @@ class ReservationEquipmentServiceTest {
 
         when(existing.getEquipment()).thenReturn(equipment);
         when(existing.getQuantity()).thenReturn(1);
-        when(existing.getUnitPricePer30min()).thenReturn(BigDecimal.valueOf(1000));
+        when(existing.getUnitPricePer30min()).thenReturn(1000L);
 
         when(reservationEquipmentRepository.findAllByReservation_Id(10L))
                 .thenReturn(List.of(existing));
@@ -327,8 +315,7 @@ class ReservationEquipmentServiceTest {
                         endAt);
 
         assertEquals(2, selections.get(0).quantity());
-
-        assertEquals(0, BigDecimal.valueOf(1000).compareTo(selections.get(0).unitPricePer30min()));
+        assertEquals(1000L, selections.get(0).unitPricePer30min());
     }
 
     // 예약 변경 시 기존 장비 유지
@@ -342,7 +329,7 @@ class ReservationEquipmentServiceTest {
 
         when(existing.getEquipment()).thenReturn(equipment);
         when(existing.getQuantity()).thenReturn(2);
-        when(existing.getUnitPricePer30min()).thenReturn(BigDecimal.valueOf(2000));
+        when(existing.getUnitPricePer30min()).thenReturn(2000L);
 
         when(reservationEquipmentRepository.findAllByReservation_Id(10L))
                 .thenReturn(List.of(existing));
@@ -397,9 +384,7 @@ class ReservationEquipmentServiceTest {
         when(reservationEquipmentRepository.findAllByReservation_Id(10L))
                 .thenReturn(List.of(existing));
 
-        service.updateEquipments(
-                reservation,
-                List.of(new EquipmentSelection(equipment, 3, BigDecimal.valueOf(2000))));
+        service.updateEquipments(reservation, List.of(new EquipmentSelection(equipment, 3, 2000L)));
 
         verify(existing).updateQuantity(3);
 
@@ -415,18 +400,14 @@ class ReservationEquipmentServiceTest {
 
         when(reservationEquipmentRepository.findAllByReservation_Id(10L)).thenReturn(List.of());
 
-        service.updateEquipments(
-                reservation,
-                List.of(new EquipmentSelection(equipment, 2, BigDecimal.valueOf(2000))));
+        service.updateEquipments(reservation, List.of(new EquipmentSelection(equipment, 2, 2000L)));
 
         verify(reservationEquipmentRepository)
                 .save(
                         argThat(item ->
                                 item.getEquipment().getId().equals(1L)
                                         && item.getQuantity() == 2
-                                        && item.getUnitPricePer30min()
-                                                        .compareTo(BigDecimal.valueOf(2000))
-                                                == 0));
+                                        && item.getUnitPricePer30min() == 2000L));
     }
 
     // 빈 장비 요청 시 대여 장비 제거로 처리
@@ -439,7 +420,7 @@ class ReservationEquipmentServiceTest {
         ReservationEquipment existing = mock(ReservationEquipment.class);
 
         when(existing.getEquipment()).thenReturn(equipment);
-        when(existing.getUnitPricePer30min()).thenReturn(BigDecimal.valueOf(2000));
+        when(existing.getUnitPricePer30min()).thenReturn(2000L);
 
         when(reservationEquipmentRepository.findAllByReservation_Id(10L))
                 .thenReturn(List.of(existing));

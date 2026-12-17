@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import java.math.BigDecimal;
 import java.util.Optional;
 import mini_project_group6.office_space_reservation.domain.payment.entity.Payment;
 import mini_project_group6.office_space_reservation.domain.payment.entity.PaymentStatus;
@@ -52,7 +51,7 @@ class PaymentServiceTest {
         Reservation reservation = createReservation(ReservationStatus.PENDING_PAYMENT);
 
         when(reservation.getId()).thenReturn(1L);
-        when(reservation.getTotalAmount()).thenReturn(new BigDecimal("10000"));
+        when(reservation.getTotalAmount()).thenReturn(10000L);
 
         when(paymentRepository.existsByReservation_IdAndStatus(1L, PaymentStatus.PAID))
                 .thenReturn(false);
@@ -63,7 +62,7 @@ class PaymentServiceTest {
         var response = paymentService.payReservation(10L, 1L);
 
         assertEquals(PaymentStatus.PAID, response.getStatus());
-        assertEquals(new BigDecimal("10000"), response.getAmount());
+        assertEquals(10000L, response.getAmount());
         assertNotNull(response.getPaidAt());
 
         verify(reservationService).confirmPaidReservation(eq(reservation), eq(10L), any());
@@ -77,7 +76,7 @@ class PaymentServiceTest {
 
         Reservation reservation = createReservation(ReservationStatus.PENDING_PAYMENT);
 
-        when(reservation.getTotalAmount()).thenReturn(new BigDecimal("10000"));
+        when(reservation.getTotalAmount()).thenReturn(10000L);
 
         when(paymentRepository.existsByReservation_IdAndStatus(1L, PaymentStatus.PAID))
                 .thenReturn(true);
@@ -131,7 +130,7 @@ class PaymentServiceTest {
 
         Reservation reservation = createReservation(ReservationStatus.PENDING_PAYMENT);
 
-        when(reservation.getTotalAmount()).thenReturn(BigDecimal.ZERO);
+        when(reservation.getTotalAmount()).thenReturn(0L);
 
         ResponseStatusException exception =
                 assertThrows(

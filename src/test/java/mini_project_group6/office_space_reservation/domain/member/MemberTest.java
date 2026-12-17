@@ -103,6 +103,67 @@ class MemberTest {
         assertNull(member.getNoShowResetAt());
     }
 
+    // 초기 크레딧은 0
+    @Test
+    void initialCreditBalanceIsZero() {
+        assertEquals(0L, member.getCreditBalance());
+    }
+
+    // 크레딧 정상 차감
+    @Test
+    void deductCreditSuccess() {
+        // 테스트용으로 잔액을 먼저 설정
+        member.restoreCredit(10000L);
+
+        member.deductCredit(3000L);
+
+        assertEquals(7000L, member.getCreditBalance());
+    }
+
+    // 잔액 부족 시 차감 불가
+    @Test
+    void cannotDeductInsufficientCredit() {
+        assertThrows(IllegalStateException.class, () -> member.deductCredit(1000L));
+
+        assertEquals(0L, member.getCreditBalance());
+    }
+
+    // 0 이하의 크레딧 차감 불가
+    @Test
+    void cannotDeductInvalidCredit() {
+        assertThrows(IllegalArgumentException.class, () -> member.deductCredit(0L));
+
+        assertThrows(IllegalArgumentException.class, () -> member.deductCredit(-1000L));
+    }
+
+    // 크레딧 정상 복구
+    @Test
+    void restoreCreditSuccess() {
+        member.restoreCredit(10000L);
+
+        assertEquals(10000L, member.getCreditBalance());
+    }
+
+    // 0 이하의 크레딧 복구 불가
+    @Test
+    void cannotRestoreInvalidCredit() {
+        assertThrows(IllegalArgumentException.class, () -> member.restoreCredit(0L));
+
+        assertThrows(IllegalArgumentException.class, () -> member.restoreCredit(-1000L));
+
+        assertEquals(0L, member.getCreditBalance());
+    }
+
+    // 크레딧 복구 시 정수 오버플로 방지
+    @Test
+    void cannotRestoreCreditBeyondLongMaxValue() {
+        member.restoreCredit(Long.MAX_VALUE);
+
+        assertThrows(ArithmeticException.class, () -> member.restoreCredit(1L));
+
+        assertEquals(Long.MAX_VALUE, member.getCreditBalance());
+    }
+
     // 테스트용 노쇼 3회 누적
     private void recordThreeNoShows() {
         for (int i = 0; i < 3; i++) {

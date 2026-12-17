@@ -4,7 +4,6 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
-import java.math.BigDecimal;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -21,7 +20,7 @@ public class EquipmentUpdateRequest {
 
     @PositiveOrZero
     @Digits(integer = 10, fraction = 2)
-    private BigDecimal pricePer30min;
+    private Long pricePer30min;
 
     @PositiveOrZero private Integer totalQuantity;
 }

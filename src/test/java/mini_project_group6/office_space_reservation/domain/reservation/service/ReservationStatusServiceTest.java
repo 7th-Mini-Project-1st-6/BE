@@ -2,7 +2,6 @@ package mini_project_group6.office_space_reservation.domain.reservation.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -71,7 +70,7 @@ class ReservationStatusServiceTest {
                                 1,
                                 RoomType.MEETING_ROOM,
                                 4,
-                                BigDecimal.valueOf(5000),
+                                5000L,
                                 List.of("화이트보드"),
                                 "테스트 회의실"));
     }
@@ -176,7 +175,7 @@ class ReservationStatusServiceTest {
                         start,
                         start.plusHours(1),
                         MemberGrade.BASIC,
-                        BigDecimal.valueOf(10000));
+                        10000L);
 
         reservation.confirm(start.minusDays(1));
 

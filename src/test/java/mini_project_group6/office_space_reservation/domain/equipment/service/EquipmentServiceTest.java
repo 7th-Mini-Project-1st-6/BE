@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.doReturn;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import mini_project_group6.office_space_reservation.domain.equipment.dto.EquipmentCreateRequest;
@@ -44,14 +43,14 @@ class EquipmentServiceTest {
 
         // then
         assertThat(response.getName()).isEqualTo("빔프로젝터");
-        assertThat(response.getPricePer30min()).isEqualByComparingTo("1000");
+        assertThat(response.getPricePer30min()).isEqualTo(1000L);
         assertThat(response.getTotalQuantity()).isEqualTo(3);
         assertThat(response.getCreatedAt()).isNotNull();
         assertThat(response.getUpdatedAt()).isNotNull();
 
         Equipment saved = reload(response.getId());
         assertThat(saved.getName()).isEqualTo("빔프로젝터");
-        assertThat(saved.getPricePer30min()).isEqualByComparingTo("1000");
+        assertThat(saved.getPricePer30min()).isEqualTo(1000L);
         assertThat(saved.getTotalQuantity()).isEqualTo(3);
     }
 
@@ -85,7 +84,7 @@ class EquipmentServiceTest {
 
         Equipment saved = reload(deletedId);
         assertThat(saved.isActive()).isTrue();
-        assertThat(saved.getPricePer30min()).isEqualByComparingTo("2000");
+        assertThat(saved.getPricePer30min()).isEqualTo(2000L);
         assertThat(saved.getTotalQuantity()).isEqualTo(5);
     }
 
@@ -102,7 +101,7 @@ class EquipmentServiceTest {
         // then
         Equipment saved = reload(id);
         assertThat(saved.getName()).isEqualTo("빔프로젝터");
-        assertThat(saved.getPricePer30min()).isEqualByComparingTo("1000");
+        assertThat(saved.getPricePer30min()).isEqualTo(1000L);
         assertThat(saved.getTotalQuantity()).isEqualTo(7);
     }
 
@@ -111,14 +110,13 @@ class EquipmentServiceTest {
     void updateWithSameName() {
         // given
         Long id = givenEquipment("빔프로젝터");
-        EquipmentUpdateRequest request =
-                new EquipmentUpdateRequest("빔프로젝터", new BigDecimal("1500"), null);
+        EquipmentUpdateRequest request = new EquipmentUpdateRequest("빔프로젝터", 1500L, null);
 
         // when
         EquipmentResponse response = equipmentService.updateEquipment(id, request);
 
         // then
-        assertThat(response.getPricePer30min()).isEqualByComparingTo("1500");
+        assertThat(response.getPricePer30min()).isEqualTo(1500L);
     }
 
     @Test
@@ -243,7 +241,7 @@ class EquipmentServiceTest {
 
         // then
         assertErrorCode(thrown, ErrorCode.DUPLICATE_EQUIPMENT);
-        assertThat(reload(id).getPricePer30min()).isEqualByComparingTo("1000");
+        assertThat(reload(id).getPricePer30min()).isEqualTo(1000L);
     }
 
     @Test
@@ -263,16 +261,16 @@ class EquipmentServiceTest {
     }
 
     private EquipmentCreateRequest createRequest(String name, String price, int quantity) {
-        return new EquipmentCreateRequest(name, new BigDecimal(price), quantity);
+        return new EquipmentCreateRequest(name, Long.parseLong(price), quantity);
     }
 
     /** 요금 1000, 수량 3인 장비를 저장한다. */
     private Long givenEquipment(String name) {
-        return em.persistAndGetId(new Equipment(name, new BigDecimal("1000"), 3), Long.class);
+        return em.persistAndGetId(new Equipment(name, 1000L, 3), Long.class);
     }
 
     private Long givenDeletedEquipment(String name) {
-        Equipment equipment = new Equipment(name, new BigDecimal("1000"), 3);
+        Equipment equipment = new Equipment(name, 1000L, 3);
         equipment.deactivate();
         return em.persistAndGetId(equipment, Long.class);
     }

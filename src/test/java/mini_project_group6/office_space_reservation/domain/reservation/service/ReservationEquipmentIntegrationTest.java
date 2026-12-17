@@ -3,7 +3,6 @@ package mini_project_group6.office_space_reservation.domain.reservation.service;
 import static org.junit.jupiter.api.Assertions.*;
 
 import jakarta.persistence.EntityManager;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -79,7 +78,7 @@ class ReservationEquipmentIntegrationTest {
                         1,
                         RoomType.MEETING_ROOM,
                         4,
-                        BigDecimal.valueOf(5000),
+                        5000L,
                         List.of(),
                         "테스트 회의실");
 
@@ -87,7 +86,7 @@ class ReservationEquipmentIntegrationTest {
 
         equipment =
                 equipmentRepository.saveAndFlush(
-                        new Equipment("프로젝터-" + UUID.randomUUID(), BigDecimal.valueOf(2000), 5));
+                        new Equipment("프로젝터-" + UUID.randomUUID(), 2000L, 5));
 
         startAt =
                 LocalDateTime.now()
@@ -105,7 +104,7 @@ class ReservationEquipmentIntegrationTest {
     // 장비 대여 예약 생성
     private Reservation createReservation(int quantity, boolean confirmed) {
 
-        BigDecimal totalAmount = BigDecimal.valueOf(20000L + 8000L * quantity);
+        Long totalAmount = Long.valueOf(20000L + 8000L * quantity);
 
         Reservation reservation =
                 new Reservation(
@@ -179,7 +178,7 @@ class ReservationEquipmentIntegrationTest {
                                 startAt,
                                 endAt,
                                 MemberGrade.BASIC,
-                                BigDecimal.valueOf(44000));
+                                44000L);
 
                 reservation.confirm(LocalDateTime.now());
 
@@ -220,7 +219,7 @@ class ReservationEquipmentIntegrationTest {
         assertEquals(equipmentId, items.get(0).getEquipment().getId());
         assertEquals(2, items.get(0).getQuantity());
 
-        assertEquals(0, BigDecimal.valueOf(2000).compareTo(items.get(0).getUnitPricePer30min()));
+        assertEquals(2000L, items.get(0).getUnitPricePer30min());
     }
 
     // 확정 예약의 장비 점유로 재고 부족
@@ -379,8 +378,7 @@ class ReservationEquipmentIntegrationTest {
         Reservation reservation = createReservation(2, false);
 
         reservationEquipmentService.updateEquipments(
-                reservation,
-                List.of(new EquipmentSelection(equipment, 4, BigDecimal.valueOf(2000))));
+                reservation, List.of(new EquipmentSelection(equipment, 4, 2000L)));
 
         entityManager.flush();
         entityManager.clear();
@@ -399,13 +397,13 @@ class ReservationEquipmentIntegrationTest {
 
         Equipment newEquipment =
                 equipmentRepository.saveAndFlush(
-                        new Equipment("화이트보드-" + UUID.randomUUID(), BigDecimal.valueOf(1000), 3));
+                        new Equipment("화이트보드-" + UUID.randomUUID(), 1000L, 3));
 
         reservationEquipmentService.updateEquipments(
                 reservation,
                 List.of(
-                        new EquipmentSelection(equipment, 2, BigDecimal.valueOf(2000)),
-                        new EquipmentSelection(newEquipment, 1, BigDecimal.valueOf(1000))));
+                        new EquipmentSelection(equipment, 2, 2000L),
+                        new EquipmentSelection(newEquipment, 1, 1000L)));
 
         entityManager.flush();
         entityManager.clear();
@@ -449,8 +447,7 @@ class ReservationEquipmentIntegrationTest {
 
         assertEquals(ReservationStatus.PENDING_PAYMENT, response.getStatus());
 
-        assertEquals(0, BigDecimal.valueOf(36000).compareTo(response.getTotalAmount()));
-
+        assertEquals(36000L, response.getTotalAmount());
         assertEquals(1, response.getEquipments().size());
         assertEquals(2, response.getEquipments().get(0).quantity());
 
@@ -479,8 +476,7 @@ class ReservationEquipmentIntegrationTest {
         var updated =
                 reservationService.updateReservation(
                         member.getMemberId(), created.getId(), request);
-
-        assertEquals(0, BigDecimal.valueOf(44000).compareTo(updated.getTotalAmount()));
+        assertEquals(44000L, updated.getTotalAmount());
 
         assertEquals(3, updated.getEquipments().get(0).quantity());
     }
@@ -498,8 +494,7 @@ class ReservationEquipmentIntegrationTest {
                 reservationService.updateReservation(
                         member.getMemberId(), created.getId(), request);
 
-        assertEquals(0, BigDecimal.valueOf(20000).compareTo(updated.getTotalAmount()));
-
+        assertEquals(20000L, updated.getTotalAmount());
         assertTrue(updated.getEquipments().isEmpty());
     }
 
@@ -542,7 +537,7 @@ class ReservationEquipmentIntegrationTest {
                         1,
                         RoomType.MEETING_ROOM,
                         4,
-                        BigDecimal.valueOf(5000),
+                        5000L,
                         List.of(),
                         "동시성 테스트 회의실");
 

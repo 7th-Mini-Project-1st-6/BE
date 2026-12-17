@@ -3,7 +3,6 @@ package mini_project_group6.office_space_reservation.domain.payment.entity;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
 import org.junit.jupiter.api.Test;
@@ -11,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class PaymentTest {
 
     private Payment newPendingPayment() {
-        return new Payment(mock(Reservation.class), new BigDecimal("10000"));
+        return new Payment(mock(Reservation.class), 10000L);
     }
 
     // 결제 생성
@@ -21,8 +20,8 @@ class PaymentTest {
         Payment payment = newPendingPayment();
 
         assertEquals(PaymentStatus.PENDING, payment.getStatus());
-        assertEquals(new BigDecimal("10000"), payment.getAmount());
-        assertEquals(BigDecimal.ZERO, payment.getRefundedAmount());
+        assertEquals(10000L, payment.getAmount());
+        assertEquals(0L, payment.getRefundedAmount());
         assertNull(payment.getPaidAt());
         assertNull(payment.getRefundedAt());
     }
@@ -31,8 +30,7 @@ class PaymentTest {
     @Test
     void createPaymentWithoutReservation() {
 
-        assertThrows(
-                IllegalArgumentException.class, () -> new Payment(null, new BigDecimal("10000")));
+        assertThrows(IllegalArgumentException.class, () -> new Payment(null, 10000L));
     }
 
     // 잘못된 결제 금액
@@ -40,12 +38,10 @@ class PaymentTest {
     void createPaymentWithInvalidAmount() {
 
         assertThrows(
-                IllegalArgumentException.class,
-                () -> new Payment(mock(Reservation.class), BigDecimal.ZERO));
+                IllegalArgumentException.class, () -> new Payment(mock(Reservation.class), 0L));
 
         assertThrows(
-                IllegalArgumentException.class,
-                () -> new Payment(mock(Reservation.class), new BigDecimal("-1000")));
+                IllegalArgumentException.class, () -> new Payment(mock(Reservation.class), -1000L));
 
         assertThrows(
                 IllegalArgumentException.class, () -> new Payment(mock(Reservation.class), null));
@@ -101,7 +97,7 @@ class PaymentTest {
         payment.refund(now);
 
         assertEquals(PaymentStatus.REFUNDED, payment.getStatus());
-        assertEquals(new BigDecimal("10000"), payment.getRefundedAmount());
+        assertEquals(10000L, payment.getRefundedAmount());
         assertEquals(now, payment.getRefundedAt());
     }
 

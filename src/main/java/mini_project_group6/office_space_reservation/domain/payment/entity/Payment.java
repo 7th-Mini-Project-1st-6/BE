@@ -1,7 +1,6 @@
 package mini_project_group6.office_space_reservation.domain.payment.entity;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -37,8 +36,8 @@ public class Payment {
     private Reservation reservation;
 
     // 결제 요청 금액
-    @Column(nullable = false, precision = 12, scale = 2)
-    private BigDecimal amount;
+    @Column(nullable = false)
+    private Long amount;
 
     // 결제 상태
     @Enumerated(EnumType.STRING)
@@ -50,13 +49,8 @@ public class Payment {
     private LocalDateTime paidAt;
 
     // 실제 환불 금액
-    @Column(
-            name = "refunded_amount",
-            nullable = false,
-            precision = 12,
-            scale = 2,
-            columnDefinition = "DECIMAL(12,2) DEFAULT 0")
-    private BigDecimal refundedAmount = BigDecimal.ZERO;
+    @Column(name = "refunded_amount", nullable = false, columnDefinition = "BIGINT DEFAULT 0")
+    private Long refundedAmount = 0L;
 
     // 환불 완료 시각
     @Column(name = "refunded_at", columnDefinition = "DATETIME(3)")
@@ -74,13 +68,13 @@ public class Payment {
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(3)")
     private LocalDateTime updatedAt;
 
-    public Payment(Reservation reservation, BigDecimal amount) {
+    public Payment(Reservation reservation, Long amount) {
 
         if (reservation == null) {
             throw new IllegalArgumentException("예약 정보가 필요합니다.");
         }
 
-        if (amount == null || amount.signum() <= 0) {
+        if (amount == null || amount <= 0) {
             throw new IllegalArgumentException("결제 금액은 0보다 커야 합니다.");
         }
 

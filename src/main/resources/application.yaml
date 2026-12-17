@@ -11,3 +11,6 @@ spring:
       chat: none
     vectorstore:
       type: none
+  jackson:
+    deserialization:
+      accept-float-as-int: false

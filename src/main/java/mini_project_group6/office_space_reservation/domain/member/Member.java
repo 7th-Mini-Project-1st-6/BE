@@ -11,8 +11,11 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 
+// 크레딧 잔액 관리
+@Check(name = "ck_members_credit_balance", constraints = "credit_balance >= 0")
 @Entity
 @Table(
         name = "members",
@@ -71,6 +74,11 @@ public class Member {
 
     @Column(nullable = false)
     private int noShowCount = 0;
+
+    // 회원 보유 크레딧
+    @ColumnDefault("0")
+    @Column(name = "credit_balance", nullable = false)
+    private long creditBalance = 0L;
 
     private LocalDateTime suspendedUntil;
 
@@ -159,6 +167,10 @@ public class Member {
         return noShowCount;
     }
 
+    public long getCreditBalance() {
+        return creditBalance;
+    }
+
     public LocalDateTime getSuspendedUntil() {
         return suspendedUntil;
     }
@@ -211,5 +223,29 @@ public class Member {
             this.suspendedUntil = now.plusDays(7);
             this.noShowResetAt = this.suspendedUntil.plusMonths(1);
         }
+    }
+
+    // 크레딧 차감
+    public void deductCredit(long amount) {
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException("차감할 크레딧은 0보다 커야 합니다.");
+        }
+
+        if (this.creditBalance < amount) {
+            throw new IllegalStateException("보유 크레딧이 부족합니다.");
+        }
+
+        this.creditBalance -= amount;
+    }
+
+    // 크레딧 복구
+    public void restoreCredit(long amount) {
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException("복구할 크레딧은 0보다 커야 합니다.");
+        }
+
+        this.creditBalance = Math.addExact(this.creditBalance, amount);
     }
 }

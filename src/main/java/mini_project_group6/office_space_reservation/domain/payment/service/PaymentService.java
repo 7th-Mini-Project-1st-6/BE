@@ -42,8 +42,7 @@ public class PaymentService {
         }
 
         // 결제 금액 확인
-        if (reservation.getTotalAmount() == null || reservation.getTotalAmount().signum() <= 0) {
-
+        if (reservation.getTotalAmount() == null || reservation.getTotalAmount() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 금액이 올바르지 않습니다.");
         }
 

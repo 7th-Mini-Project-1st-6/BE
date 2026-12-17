@@ -1,6 +1,5 @@
 package mini_project_group6.office_space_reservation.domain.reservation.service;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -92,17 +91,18 @@ public class ReservationService {
                         room, request.getEquipments(), startAt, endAt, null);
 
         // 공간 이용 요금
-        BigDecimal roomAmount = calculateAmount(member.getGrade(), room, startAt, endAt);
+        Long roomAmount = calculateAmount(member.getGrade(), room, startAt, endAt);
 
         // 장비 대여 요금
-        BigDecimal equipmentAmount =
+        Long equipmentAmount =
                 reservationEquipmentService.calculateAmount(equipmentSelections, startAt, endAt);
 
         // 총 이용 요금
-        BigDecimal totalAmount = roomAmount.add(equipmentAmount);
-
-        if (totalAmount.compareTo(new BigDecimal("9999999999.99")) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.");
+        Long totalAmount;
+        try {
+            totalAmount = Math.addExact(roomAmount, equipmentAmount);
+        } catch (ArithmeticException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.", e);
         }
 
         Reservation reservation =
@@ -117,7 +117,7 @@ public class ReservationService {
                         totalAmount);
 
         // 무료 예약은 결제 없이 확정
-        if (totalAmount.signum() == 0) {
+        if (totalAmount == 0L) {
             reservation.confirm(now);
         }
 
@@ -199,33 +199,41 @@ public class ReservationService {
         long oldUnits =
                 Duration.between(reservation.getStartAt(), reservation.getEndAt()).toMinutes() / 30;
 
-        BigDecimal oldEquipmentAmount =
+        long oldEquipmentAmount =
                 reservationEquipmentRepository.findAllByReservation_Id(reservationId).stream()
                         .map(item ->
-                                item.getUnitPricePer30min()
-                                        .multiply(BigDecimal.valueOf(item.getQuantity()))
-                                        .multiply(BigDecimal.valueOf(oldUnits)))
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                                Math.multiplyExact(
+                                        Math.multiplyExact(
+                                                item.getUnitPricePer30min(),
+                                                item.getQuantity().longValue()),
+                                        oldUnits))
+                        .reduce(0L, Math::addExact);
 
         // 공간 이용 요금
-        BigDecimal roomAmount =
-                scheduleChanged
-                        ? calculateAmount(reservation.getPlanAtBooking(), room, startAt, endAt)
-                        : reservation.getTotalAmount().subtract(oldEquipmentAmount);
+        Long roomAmount;
+        try {
+            roomAmount =
+                    scheduleChanged
+                            ? calculateAmount(reservation.getPlanAtBooking(), room, startAt, endAt)
+                            : Math.subtractExact(reservation.getTotalAmount(), oldEquipmentAmount);
+        } catch (ArithmeticException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금 계산 범위를 초과했습니다.", e);
+        }
 
         // 변경된 장비 요금
-        BigDecimal equipmentAmount =
+        Long equipmentAmount =
                 reservationEquipmentService.calculateAmount(equipmentSelections, startAt, endAt);
 
         // 총 이용 요금
-        BigDecimal totalAmount = roomAmount.add(equipmentAmount);
-
-        if (totalAmount.compareTo(new BigDecimal("9999999999.99")) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.");
+        Long totalAmount;
+        try {
+            totalAmount = Math.addExact(roomAmount, equipmentAmount);
+        } catch (ArithmeticException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.", e);
         }
 
         if (reservation.getStatus() == ReservationStatus.CONFIRMED
-                && totalAmount.compareTo(reservation.getTotalAmount()) != 0) {
+                && !totalAmount.equals(reservation.getTotalAmount())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "요금이 변경되는 확정 예약은 수정할 수 없습니다.");
         }
 
@@ -235,8 +243,7 @@ public class ReservationService {
             // 장비 변경사항 저장
             reservationEquipmentService.updateEquipments(reservation, equipmentSelections);
 
-            if (reservation.getStatus() == ReservationStatus.PENDING_PAYMENT
-                    && totalAmount.signum() == 0) {
+            if (reservation.getStatus() == ReservationStatus.PENDING_PAYMENT && totalAmount == 0L) {
                 reservation.confirm(now);
             }
         } catch (IllegalStateException e) {
@@ -272,8 +279,7 @@ public class ReservationService {
         }
 
         // 결제 완료된 유료 예약만 환불 검토
-        if (previousStatus == ReservationStatus.CONFIRMED
-                && reservation.getTotalAmount().signum() > 0) {
+        if (previousStatus == ReservationStatus.CONFIRMED && reservation.getTotalAmount() > 0L) {
 
             Payment payment =
                     paymentRepository
@@ -526,28 +532,27 @@ public class ReservationService {
     }
 
     // 예약 요금 계산
-    private BigDecimal calculateAmount(
+    private Long calculateAmount(
             MemberGrade grade, Room room, LocalDateTime startAt, LocalDateTime endAt) {
 
         // PRO 회원은 1인 좌석 무료
         if (grade == MemberGrade.PRO && room.getRoomType() == RoomType.SEAT) {
-
-            return BigDecimal.ZERO;
+            return 0L;
         }
 
         long durationMinutes = Duration.between(startAt, endAt).toMinutes();
-
         long units = durationMinutes / RESERVATION_UNIT;
 
-        BigDecimal amount = room.getPricePer30min().multiply(BigDecimal.valueOf(units));
-
-        if (amount.signum() <= 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "유료 공간의 이용 요금이 올바르게 설정되지 않았습니다.");
+        long amount;
+        try {
+            amount = Math.multiplyExact(room.getPricePer30min(), units);
+        } catch (ArithmeticException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.", e);
         }
 
-        if (amount.compareTo(new BigDecimal("9999999999.99")) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.");
+        if (amount <= 0L) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "유료 공간의 이용 요금이 올바르게 설정되지 않았습니다.");
         }
 
         return amount;

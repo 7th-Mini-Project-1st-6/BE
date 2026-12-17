@@ -1,7 +1,6 @@
 package mini_project_group6.office_space_reservation.domain.equipment.entity;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -36,7 +35,7 @@ public class Equipment {
 
     // 장비 1개당 30분 요금
     @Column(name = "price_per_30min", nullable = false, precision = 12, scale = 2)
-    private BigDecimal pricePer30min;
+    private Long pricePer30min;
 
     // 총 보유 수량
     @Column(name = "total_quantity", nullable = false)
@@ -63,14 +62,14 @@ public class Equipment {
     @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME(3)")
     private LocalDateTime updatedAt;
 
-    public Equipment(String name, BigDecimal pricePer30min, Integer totalQuantity) {
+    public Equipment(String name, Long pricePer30min, Integer totalQuantity) {
         this.name = name;
         this.pricePer30min = pricePer30min;
         this.totalQuantity = totalQuantity;
     }
 
     // 장비 정보 수정 (null인 값은 유지)
-    public void update(String name, BigDecimal pricePer30min, Integer totalQuantity) {
+    public void update(String name, Long pricePer30min, Integer totalQuantity) {
         if (name != null) {
             this.name = name;
         }
@@ -90,7 +89,7 @@ public class Equipment {
     }
 
     // 비활성화된 장비를 새 요금과 수량으로 되살리기
-    public void restore(BigDecimal pricePer30min, Integer totalQuantity) {
+    public void restore(Long pricePer30min, Integer totalQuantity) {
         this.pricePer30min = pricePer30min;
         this.totalQuantity = totalQuantity;
         this.isActive = true;
