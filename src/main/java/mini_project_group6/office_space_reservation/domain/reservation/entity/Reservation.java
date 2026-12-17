@@ -6,9 +6,9 @@ import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.member.Member;
+import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import mini_project_group6.office_space_reservation.domain.room.entity.Room;
-import mini_project_group6.office_space_reservation.member.Member;
-import mini_project_group6.office_space_reservation.member.MemberGrade;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -139,6 +139,48 @@ public class Reservation {
 
         this.status = ReservationStatus.CANCELLED;
         this.cancelledAt = now;
+    }
+
+    // 체크인
+    public void checkIn(LocalDateTime now) {
+
+        if (this.status != ReservationStatus.CONFIRMED) {
+            throw new IllegalStateException("확정된 예약만 체크인할 수 있습니다.");
+        }
+
+        if (now.isBefore(this.startAt)) {
+            throw new IllegalStateException("예약 시작 전에는 체크인할 수 없습니다.");
+        }
+
+        if (now.isAfter(this.startAt.plusMinutes(15))) {
+            throw new IllegalStateException("체크인 가능 시간이 지났습니다.");
+        }
+
+        this.status = ReservationStatus.CHECKED_IN;
+        this.checkedInAt = now;
+    }
+
+    // 노쇼 처리
+    public boolean markNoShow(LocalDateTime now) {
+
+        if (this.status != ReservationStatus.CONFIRMED
+                || !now.isAfter(this.startAt.plusMinutes(15))) {
+            return false;
+        }
+
+        this.status = ReservationStatus.NO_SHOW;
+        return true;
+    }
+
+    // 이용 완료 처리
+    public boolean complete(LocalDateTime now) {
+
+        if (this.status != ReservationStatus.CHECKED_IN || now.isBefore(this.endAt)) {
+            return false;
+        }
+
+        this.status = ReservationStatus.COMPLETED;
+        return true;
     }
 
     // 예약 변경

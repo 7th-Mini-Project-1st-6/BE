@@ -3,11 +3,11 @@ package mini_project_group6.office_space_reservation.domain.reservation.controll
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationResponse;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.service.ReservationService;
-import mini_project_group6.office_space_reservation.member.MemberRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -56,6 +56,16 @@ public class ReservationController {
         reservationService.cancelReservation(memberId, reservationId);
 
         return ResponseEntity.noContent().build();
+    }
+
+    // 체크인
+    @PostMapping("/{reservationId}/check-in")
+    public ResponseEntity<ReservationResponse> checkInReservation(
+            @PathVariable Long reservationId, Authentication authentication) {
+
+        Long memberId = getCurrentMemberId(authentication);
+
+        return ResponseEntity.ok(reservationService.checkInReservation(memberId, reservationId));
     }
 
     // 본인 예약 목록 조회

@@ -6,6 +6,8 @@ import java.util.Optional;
 import mini_project_group6.office_space_reservation.domain.equipment.entity.Equipment;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
 
@@ -24,4 +26,14 @@ public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
     // 비활성화된 장비를 잠그고 조회 (동시에 되살리는 요청은 한 건만 성공하도록)
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Equipment> findByIdAndIsActiveFalse(Long id);
+
+    // 장비 예약 시 비관적 락 적용
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+            """
+            SELECT e FROM Equipment e
+            WHERE e.id = :id
+            AND e.isActive = true
+            """)
+    Optional<Equipment> findActiveEquipmentForUpdate(@Param("id") Long id);
 }
