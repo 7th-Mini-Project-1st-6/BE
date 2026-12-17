@@ -14,6 +14,8 @@ import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
+import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationResponse;
+import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
 import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationRepository;
@@ -119,9 +121,9 @@ class ReservationStatusServiceTest {
 
         assertEquals(3, savedMember.getNoShowCount());
 
-        assertEquals(now.plusDays(7), savedMember.getSuspendedUntil());
+        assertEquals(now.plusHours(168), savedMember.getSuspendedUntil());
 
-        assertEquals(now.plusDays(7).plusMonths(1), savedMember.getNoShowResetAt());
+        assertEquals(now.plusHours(168).plusHours(720), savedMember.getNoShowResetAt());
     }
 
     // 이용 완료 처리 및 DB 저장
@@ -325,5 +327,85 @@ class ReservationStatusServiceTest {
 
         assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
         assertEquals("예약 이용 정지 기간입니다.", exception.getReason());
+    }
+
+    // 이용 정지 회원의 기존 예약 변경 제한
+    @Test
+    void suspendedMemberCannotUpdateReservation() {
+
+        Reservation reservation = createReservation(startAt);
+
+        Member savedMember = findMember();
+        LocalDateTime now = LocalDateTime.now();
+
+        for (int i = 0; i < 3; i++) {
+            savedMember.recordNoShow(now);
+        }
+
+        memberRepository.saveAndFlush(savedMember);
+
+        ReservationUpdateRequest request =
+                new ReservationUpdateRequest(null, "변경된 예약 제목", null, null, null, null);
+
+        ResponseStatusException exception =
+                assertThrows(
+                        ResponseStatusException.class,
+                        () ->
+                                reservationService.updateReservation(
+                                        member.getMemberId(), reservation.getId(), request));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        assertEquals("예약 이용 정지 기간입니다.", exception.getReason());
+    }
+
+    // 이용 정지 회원의 기존 예약 체크인 허용
+    @Test
+    void suspendedMemberCanCheckInReservation() {
+
+        LocalDateTime checkInTime = LocalDateTime.now();
+        Reservation reservation = createReservation(checkInTime);
+
+        Member savedMember = findMember();
+
+        for (int i = 0; i < 3; i++) {
+            savedMember.recordNoShow(checkInTime);
+        }
+
+        memberRepository.saveAndFlush(savedMember);
+
+        reservationService.checkInReservation(member.getMemberId(), reservation.getId());
+
+        assertEquals(
+                ReservationStatus.CHECKED_IN, findReservation(reservation.getId()).getStatus());
+    }
+
+    // 이용 정지 회원의 기존 예약 목록 및 상세 조회 허용
+    @Test
+    void suspendedMemberCanViewReservations() {
+
+        Reservation reservation = createReservation(startAt);
+
+        Member savedMember = findMember();
+        LocalDateTime now = LocalDateTime.now();
+
+        for (int i = 0; i < 3; i++) {
+            savedMember.recordNoShow(now);
+        }
+
+        memberRepository.saveAndFlush(savedMember);
+
+        // 예약 목록 조회
+        List<ReservationResponse> reservations =
+                reservationService.getReservations(member.getMemberId());
+
+        assertTrue(
+                reservations.stream().anyMatch(item -> item.getId().equals(reservation.getId())));
+
+        // 예약 상세 조회
+        ReservationResponse response =
+                reservationService.getReservation(member.getMemberId(), reservation.getId());
+
+        assertEquals(reservation.getId(), response.getId());
+        assertEquals(ReservationStatus.CONFIRMED, response.getStatus());
     }
 }

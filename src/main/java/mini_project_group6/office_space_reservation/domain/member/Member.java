@@ -225,8 +225,17 @@ public class Member {
         this.noShowCount++;
 
         if (this.noShowCount >= 3) {
-            this.suspendedUntil = now.plusDays(7);
-            this.noShowResetAt = this.suspendedUntil.plusMonths(1);
+
+            // 기존 정지 기간이 남아 있으면 종료 시각에서 168시간 연장한다.
+            if (this.suspendedUntil != null && now.isBefore(this.suspendedUntil)) {
+                this.suspendedUntil = this.suspendedUntil.plusHours(168);
+            } else {
+                // 정지 기간이 끝났지만 초기화 전이라면 다시 168시간 정지한다.
+                this.suspendedUntil = now.plusHours(168);
+            }
+
+            // 노쇼 횟수 초기화 예정일도 새 정지 종료일 기준으로 갱신한다.
+            this.noShowResetAt = this.suspendedUntil.plusHours(720);
         }
     }
 
