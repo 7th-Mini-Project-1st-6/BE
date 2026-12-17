@@ -65,6 +65,18 @@ class AiServingGuardTest {
     }
 
     @Test
+    void guestUserWithNullUserId_usesGuestPrefixAndDoesNotCrash() {
+        AiProperties props = new AiProperties();
+        props.setMaxConcurrentRequests(5);
+        AiServingGuard guard = new AiServingGuard(props);
+
+        try (GuardPermit permit = guard.acquire(null, "room-guest")) {
+            assertThat(permit.scopedConvId()).isEqualTo("guest:room-guest");
+        }
+        assertThat(guard.scopeConversationId(null, " ")).isEqualTo("guest:default");
+    }
+
+    @Test
     void differentUsersWithSameConvId_areIsolatedAndDoNotCollide() {
         AiProperties props = new AiProperties();
         props.setMaxConcurrentRequests(5);
@@ -138,10 +150,14 @@ class AiServingGuardTest {
         assertThat(sameTurn.valid()).isFalse();
         assertThat(sameTurn.errorCode()).isEqualTo("SAME_TURN_BLOCKED");
 
-        // 2) 타인(userId=2)이 토큰 탈취 시도 -> 차단
+        // 2) 타인(userId=2) 또는 비로그인 게스트(userId=null)가 토큰 탈취 시도 -> 차단
         ConsumeResult otherUser = store.consume(action.token(), 2L, "1:conv-a", "req-turn-2");
         assertThat(otherUser.valid()).isFalse();
-        assertThat(otherUser.errorCode()).isEqualTo("UNAUTHORIZED_TOKEN");
+        assertThat(otherUser.errorCode()).isEqualTo("FORBIDDEN");
+
+        ConsumeResult guestUser = store.consume(action.token(), null, "1:conv-a", "req-turn-2");
+        assertThat(guestUser.valid()).isFalse();
+        assertThat(guestUser.errorCode()).isEqualTo("FORBIDDEN");
 
         // 3) 다음 턴(req-turn-2)에서 본인 정상 확정 -> 성공
         ConsumeResult nextTurn = store.consume(action.token(), 1L, "1:conv-a", "req-turn-2");
@@ -151,6 +167,6 @@ class AiServingGuardTest {
         // 4) 동일 토큰 재사용(중복 실행) 시도 -> 차단
         ConsumeResult replay = store.consume(action.token(), 1L, "1:conv-a", "req-turn-3");
         assertThat(replay.valid()).isFalse();
-        assertThat(replay.errorCode()).isEqualTo("TOKEN_EXPIRED");
+        assertThat(replay.errorCode()).isEqualTo("ACTION_EXPIRED");
     }
 }

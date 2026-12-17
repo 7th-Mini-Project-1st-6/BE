@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -22,6 +23,7 @@ import mini_project_group6.office_space_reservation.ai.rag.PolicySearchTool;
 import mini_project_group6.office_space_reservation.ai.service.AiInputGuardrail.GuardrailBlock;
 import mini_project_group6.office_space_reservation.ai.service.AiServingGuard.GuardRejectedException;
 import mini_project_group6.office_space_reservation.ai.tool.WorkspaceSafeTools;
+import mini_project_group6.office_space_reservation.ai.tool.WorkspaceSafeTools.ConfirmActionResponse;
 import mini_project_group6.office_space_reservation.ai.tool.WorkspaceTools;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.Message;
@@ -170,10 +172,7 @@ public class WorkspaceAgentService {
                                 .messages(history)
                                 .user(userMessage)
                                 .tools(prepared.tools())
-                                .toolContext(
-                                        Map.of(
-                                                WorkspaceTools.CTX_USER_ID, userId,
-                                                WorkspaceTools.CTX_TRACE, trace))
+                                .toolContext(buildToolContext(userId, trace))
                                 .stream()
                                 .chatResponse()
                                 .toIterable();
@@ -249,7 +248,7 @@ public class WorkspaceAgentService {
                         disconnected,
                         "error",
                         Map.of(
-                                "errorCode", "STREAM_FAILED",
+                                "errorCode", "AI_ERROR",
                                 "message", "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."));
                 safeComplete(emitter, disconnected);
             }
@@ -258,7 +257,8 @@ public class WorkspaceAgentService {
         return emitter;
     }
 
-    public Object confirmDirectAction(Long userId, String conversationId, String token) {
+    public ConfirmActionResponse confirmDirectAction(
+            Long userId, String conversationId, String token) {
         String scopedConvId = servingGuard.scopeConversationId(userId, conversationId);
         return safeTools.confirmDirect(userId, scopedConvId, token);
     }
@@ -407,10 +407,7 @@ public class WorkspaceAgentService {
                 .messages(history)
                 .user(userMessage)
                 .tools(baselineTools)
-                .toolContext(
-                        Map.of(
-                                WorkspaceTools.CTX_USER_ID, userId,
-                                WorkspaceTools.CTX_TRACE, trace))
+                .toolContext(buildToolContext(userId, trace))
                 .call()
                 .chatResponse();
     }
@@ -459,10 +456,7 @@ public class WorkspaceAgentService {
                         .messages(history)
                         .user(userMessage)
                         .tools(tools)
-                        .toolContext(
-                                Map.of(
-                                        WorkspaceTools.CTX_USER_ID, userId,
-                                        WorkspaceTools.CTX_TRACE, trace))
+                        .toolContext(buildToolContext(userId, trace))
                         .call()
                         .chatResponse();
             } catch (Exception e) {
@@ -484,6 +478,17 @@ public class WorkspaceAgentService {
             }
         }
         throw new IllegalStateException("Unreachable");
+    }
+
+    private Map<String, Object> buildToolContext(Long userId, AiTraceContext trace) {
+        Map<String, Object> ctx = new HashMap<>();
+        if (userId != null) {
+            ctx.put(WorkspaceTools.CTX_USER_ID, userId);
+        }
+        if (trace != null) {
+            ctx.put(WorkspaceTools.CTX_TRACE, trace);
+        }
+        return ctx;
     }
 
     private boolean isRetryableRateLimitOrServerError(Throwable e) {

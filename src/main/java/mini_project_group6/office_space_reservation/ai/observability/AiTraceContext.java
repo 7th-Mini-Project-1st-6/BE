@@ -33,10 +33,11 @@ public class AiTraceContext implements AutoCloseable {
     private int inputTokens = 0;
     private int outputTokens = 0;
     private String status = "OK";
-    private volatile PreparedActionInfo preparedAction;
+    private volatile PreparedActionEvent preparedAction;
     private volatile Consumer<StatusEvent> statusListener;
 
-    public record PreparedActionInfo(String confirmationToken, String actionType, String summary) {}
+    public record PreparedActionEvent(
+            String confirmationToken, String actionType, String summary, String instruction) {}
 
     public record StatusEvent(String stage, String tool, String message) {}
 
@@ -51,8 +52,9 @@ public class AiTraceContext implements AutoCloseable {
         }
     }
 
-    public void recordPreparedAction(String token, String actionType, String summary) {
-        this.preparedAction = new PreparedActionInfo(token, actionType, summary);
+    public void recordPreparedAction(
+            String token, String actionType, String summary, String instruction) {
+        this.preparedAction = new PreparedActionEvent(token, actionType, summary, instruction);
     }
 
     private AiTraceContext(Long userId, String conversationId) {
@@ -61,7 +63,7 @@ public class AiTraceContext implements AutoCloseable {
         this.conversationId = conversationId;
         this.startedAtMs = System.currentTimeMillis();
         MDC.put("requestId", this.requestId);
-        MDC.put("userId", String.valueOf(userId));
+        MDC.put("userId", userId != null ? String.valueOf(userId) : "guest");
     }
 
     public static AiTraceContext start(Long userId, String conversationId) {

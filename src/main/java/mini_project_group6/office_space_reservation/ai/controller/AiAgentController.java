@@ -13,6 +13,7 @@ import mini_project_group6.office_space_reservation.ai.rag.PolicySearchService;
 import mini_project_group6.office_space_reservation.ai.service.AiServingGuard.GuardRejectedException;
 import mini_project_group6.office_space_reservation.ai.service.WorkspaceAgentService;
 import mini_project_group6.office_space_reservation.ai.service.WorkspaceAgentService.AgentChatResult;
+import mini_project_group6.office_space_reservation.ai.tool.WorkspaceSafeTools.ConfirmActionResponse;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -63,7 +64,7 @@ public class AiAgentController {
 
     /** 프론트엔드 [예약 확정] / [취소 확정] 버튼 직결 API (LLM을 거치지 않고 1회성 토큰 즉시 실행). */
     @PostMapping("/api/v1/ai/actions/{token}/confirm")
-    public Object confirmDirectAction(
+    public ConfirmActionResponse confirmDirectAction(
             Authentication authentication,
             @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(defaultValue = "default") String conversationId,
