@@ -5,20 +5,26 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.member.Member;
+import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
+import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
+import mini_project_group6.office_space_reservation.domain.member.MemberStatus;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
+import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationEquipmentResponse;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationResponse;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
+import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationEquipment;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
+import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationEquipmentRepository;
 import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationRepository;
+import mini_project_group6.office_space_reservation.domain.reservation.service.ReservationEquipmentService.EquipmentSelection;
 import mini_project_group6.office_space_reservation.domain.room.entity.Room;
 import mini_project_group6.office_space_reservation.domain.room.entity.RoomType;
 import mini_project_group6.office_space_reservation.domain.room.repository.RoomRepository;
-import mini_project_group6.office_space_reservation.member.Member;
-import mini_project_group6.office_space_reservation.member.MemberGrade;
-import mini_project_group6.office_space_reservation.member.MemberRepository;
-import mini_project_group6.office_space_reservation.member.MemberStatus;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -32,6 +38,8 @@ public class ReservationService {
     private final ReservationRepository reservationRepository;
     private final RoomRepository roomRepository;
     private final MemberRepository memberRepository;
+    private final ReservationEquipmentService reservationEquipmentService;
+    private final ReservationEquipmentRepository reservationEquipmentRepository;
 
     // 운영 시간
     private static final LocalTime OPEN_TIME = LocalTime.of(9, 0);
@@ -72,7 +80,24 @@ public class ReservationService {
 
         validateOverlap(memberId, room.getId(), startAt, endAt);
 
-        BigDecimal totalAmount = calculateAmount(member.getGrade(), room, startAt, endAt);
+        // 장비 대여 검증
+        List<EquipmentSelection> equipmentSelections =
+                reservationEquipmentService.validateEquipments(
+                        room, request.getEquipments(), startAt, endAt, null);
+
+        // 공간 이용 요금
+        BigDecimal roomAmount = calculateAmount(member.getGrade(), room, startAt, endAt);
+
+        // 장비 대여 요금
+        BigDecimal equipmentAmount =
+                reservationEquipmentService.calculateAmount(equipmentSelections, startAt, endAt);
+
+        // 총 이용 요금
+        BigDecimal totalAmount = roomAmount.add(equipmentAmount);
+
+        if (totalAmount.compareTo(new BigDecimal("9999999999.99")) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.");
+        }
 
         Reservation reservation =
                 new Reservation(
@@ -90,8 +115,18 @@ public class ReservationService {
             reservation.confirm(now);
         }
 
-        // 유료 예약은 PENDING_PAYMENT 상태로 저장
-        Reservation savedReservation = reservationRepository.save(reservation);
+        // 예약 저장
+        Reservation savedReservation = reservationRepository.saveAndFlush(reservation);
+
+        // 대여 장비 저장
+        for (EquipmentSelection selection : equipmentSelections) {
+
+            ReservationEquipment reservationEquipment =
+                    new ReservationEquipment(
+                            savedReservation, selection.equipment(), selection.quantity());
+
+            reservationEquipmentRepository.save(reservationEquipment);
+        }
 
         return toResponse(savedReservation);
     }
@@ -144,15 +179,44 @@ public class ReservationService {
 
         validateUpdateOverlap(memberId, roomId, reservationId, startAt, endAt);
 
+        // 변경된 장비 검증
+        List<EquipmentSelection> equipmentSelections =
+                reservationEquipmentService.validateUpdatedEquipments(
+                        reservation, room, request.equipments(), startAt, endAt);
+
         boolean scheduleChanged =
                 !roomId.equals(reservation.getRoom().getId())
                         || !startAt.equals(reservation.getStartAt())
                         || !endAt.equals(reservation.getEndAt());
 
-        BigDecimal totalAmount =
+        // 기존 장비 요금 계산
+        long oldUnits =
+                Duration.between(reservation.getStartAt(), reservation.getEndAt()).toMinutes() / 30;
+
+        BigDecimal oldEquipmentAmount =
+                reservationEquipmentRepository.findAllByReservation_Id(reservationId).stream()
+                        .map(item ->
+                                item.getUnitPricePer30min()
+                                        .multiply(BigDecimal.valueOf(item.getQuantity()))
+                                        .multiply(BigDecimal.valueOf(oldUnits)))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // 공간 이용 요금
+        BigDecimal roomAmount =
                 scheduleChanged
                         ? calculateAmount(reservation.getPlanAtBooking(), room, startAt, endAt)
-                        : reservation.getTotalAmount();
+                        : reservation.getTotalAmount().subtract(oldEquipmentAmount);
+
+        // 변경된 장비 요금
+        BigDecimal equipmentAmount =
+                reservationEquipmentService.calculateAmount(equipmentSelections, startAt, endAt);
+
+        // 총 이용 요금
+        BigDecimal totalAmount = roomAmount.add(equipmentAmount);
+
+        if (totalAmount.compareTo(new BigDecimal("9999999999.99")) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.");
+        }
 
         if (reservation.getStatus() == ReservationStatus.CONFIRMED
                 && totalAmount.compareTo(reservation.getTotalAmount()) != 0) {
@@ -161,6 +225,9 @@ public class ReservationService {
 
         try {
             reservation.update(room, title, attendeeCount, startAt, endAt, totalAmount, now);
+
+            // 장비 변경사항 저장
+            reservationEquipmentService.updateEquipments(reservation, equipmentSelections);
 
             if (reservation.getStatus() == ReservationStatus.PENDING_PAYMENT
                     && totalAmount.signum() == 0) {
@@ -192,12 +259,50 @@ public class ReservationService {
         }
     }
 
+    // 체크인
+    @Transactional
+    public ReservationResponse checkInReservation(Long memberId, Long reservationId) {
+
+        Reservation reservation =
+                reservationRepository
+                        .findReservationForUpdate(reservationId, memberId)
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
+
+        try {
+            reservation.checkIn(LocalDateTime.now());
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+        }
+
+        reservationRepository.flush();
+
+        return toResponse(reservation);
+    }
+
     // 본인 예약 목록 조회
     @Transactional(readOnly = true)
     public List<ReservationResponse> getReservations(Long memberId) {
 
-        return reservationRepository.findReservationsByMemberId(memberId).stream()
-                .map(this::toResponse)
+        List<Reservation> reservations = reservationRepository.findReservationsByMemberId(memberId);
+
+        if (reservations.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> reservationIds = reservations.stream().map(Reservation::getId).toList();
+
+        // 예약별 대여 장비 일괄 조회
+        Map<Long, List<ReservationEquipment>> equipmentMap =
+                reservationEquipmentRepository.findAllByReservation_IdIn(reservationIds).stream()
+                        .collect(Collectors.groupingBy(item -> item.getReservation().getId()));
+
+        return reservations.stream()
+                .map(reservation ->
+                        toResponse(
+                                reservation,
+                                equipmentMap.getOrDefault(reservation.getId(), List.of())))
                 .toList();
     }
 
@@ -221,6 +326,8 @@ public class ReservationService {
         if (member.getStatus() != MemberStatus.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "활성화된 회원만 예약할 수 있습니다.");
         }
+
+        member.resetNoShowIfNeeded(now);
 
         if (member.getSuspendedUntil() != null && now.isBefore(member.getSuspendedUntil())) {
 
@@ -356,8 +463,28 @@ public class ReservationService {
         return amount;
     }
 
-    // Entity → Response DTO
+    // 단일 예약 응답 변환
     private ReservationResponse toResponse(Reservation reservation) {
+
+        List<ReservationEquipment> items =
+                reservationEquipmentRepository.findAllByReservation_Id(reservation.getId());
+
+        return toResponse(reservation, items);
+    }
+
+    // Entity → Response DTO
+    private ReservationResponse toResponse(
+            Reservation reservation, List<ReservationEquipment> items) {
+
+        List<ReservationEquipmentResponse> equipments =
+                items.stream()
+                        .map(item ->
+                                new ReservationEquipmentResponse(
+                                        item.getEquipment().getId(),
+                                        item.getEquipment().getName(),
+                                        item.getQuantity(),
+                                        item.getUnitPricePer30min()))
+                        .toList();
 
         return new ReservationResponse(
                 reservation.getId(),
@@ -376,6 +503,7 @@ public class ReservationService {
                 reservation.getCheckedInAt(),
                 reservation.getCancelledAt(),
                 reservation.getCreatedAt(),
-                reservation.getUpdatedAt());
+                reservation.getUpdatedAt(),
+                equipments);
     }
 }

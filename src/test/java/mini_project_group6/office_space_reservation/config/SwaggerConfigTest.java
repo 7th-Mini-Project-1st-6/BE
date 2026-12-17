@@ -45,4 +45,22 @@ class SwaggerConfigTest {
                 .andExpect(jsonPath("$.info.title").value("공유오피스 예약 API"))
                 .andExpect(jsonPath("$.paths['/api/equipment'].post.summary").value("장비 등록"));
     }
+
+    @Test
+    @DisplayName("Swagger에서 토큰을 넣을 수 있고 인증 API는 토큰이 필요 없다고 표시한다")
+    void authorize() throws Exception {
+        // given
+        String url = "/v3/api-docs";
+
+        // when
+        ResultActions result = mockMvc.perform(get(url));
+
+        // then
+        result.andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/login'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/auth/signup'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/auth/find-id'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/auth/reset-password'].post.security").isEmpty());
+    }
 }

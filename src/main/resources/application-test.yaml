@@ -9,3 +9,12 @@ spring:
     hibernate:
       ddl-auto: create-drop
     show-sql: true
+
+# 개발용 JWT 서명 키와 관리자 계정. 저장소에 공개된 값이므로 운영에서는 쓰지 않는다.
+app:
+  auth:
+    token-validity: 1d # 개발 중에 자주 로그인하지 않도록 길게 둔다. 기본값은 1시간이다.
+    jwt-secret: test-only-d4740de76be87bbeab32a857b5e7e757e7a1ce63f3b0af784592040397c285b6
+    admin:
+      username: admin
+      password: admin1234
