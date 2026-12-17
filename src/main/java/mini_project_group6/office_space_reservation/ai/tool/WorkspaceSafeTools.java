@@ -168,6 +168,17 @@ public class WorkspaceSafeTools {
             record(toolContext, "prepareBooking", start, false, "FORBIDDEN");
             return GUEST_FORBIDDEN;
         }
+        MemberStatusDto memberStatus = memberStatusPort.getMemberStatus(uid);
+        if (memberStatus != null && !memberStatus.canBook()) {
+            record(toolContext, "prepareBooking", start, false, "USER_SUSPENDED");
+            String msg =
+                    memberStatus.suspendedUntil() != null
+                            ? String.format(
+                                    "현재 이용 정지 상태(해제 예정: %s)이므로 신규 예약을 진행할 수 없습니다.",
+                                    memberStatus.suspendedUntil().toLocalDate())
+                            : "현재 이용 정지 상태이므로 신규 예약을 진행할 수 없습니다.";
+            return new ActionErrorDto(false, "FORBIDDEN", msg);
+        }
         if (items == null || items.isEmpty()) {
             record(toolContext, "prepareBooking", start, false, "RESERVATION_FAILED");
             return new ActionErrorDto(false, "RESERVATION_FAILED", "예약할 자원을 선택해 주세요.");

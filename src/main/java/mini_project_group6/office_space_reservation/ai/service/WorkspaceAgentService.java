@@ -387,7 +387,8 @@ public class WorkspaceAgentService {
             String policyContext =
                     policySearchService.searchV3(userMessage, decision.categoryHint(), trace);
             return new PreparedPrompt(
-                    buildV3PrefetchSystemPrompt(policyContext), new Object[] {safeTools});
+                    buildV3PrefetchSystemPrompt(policyContext),
+                    new Object[] {policySearchTool, safeTools});
         }
         if (decision.routeType() == RouteType.SKIP_RAG) {
             return new PreparedPrompt(buildV2CompactSystemPrompt(), new Object[] {safeTools});
@@ -603,6 +604,7 @@ public class WorkspaceAgentService {
         return """
         WorkSpace Hub AI 에이전트. 현재(KST): %s
         규칙:
+        - 아래 [참고 규정]에 답변 근거가 충분하면 바로 답변하고, 추가 주제의 규정이 빠져 있을 때만 searchWorkspacePolicy를 호출하세요.
         - 아래 [참고 규정]을 근거로 정확히 답변. 근거 없으면 "등록된 운영 정책에서 확인할 수 없습니다." 답변.
         - 개인 상태/예약/취소 환불액은 제공된 도구로 확인.
         - 예약/취소는 1턴에 prepare*만 호출해 안내, 다음 턴 동의 후 confirmAction 호출.
