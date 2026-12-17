@@ -256,8 +256,16 @@ public class ReservationService {
     }
 
     // 예약 취소 및 환불
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancelReservation(Long memberId, Long reservationId) {
+
+        // 회원 잠금 및 조회
+        Member member =
+                memberRepository
+                        .findMemberForUpdate(memberId)
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
 
         Reservation reservation =
                 reservationRepository
@@ -291,9 +299,13 @@ public class ReservationService {
             // 예약 시작까지 24시간 이상 남은 경우 전액 환불
             if (!reservation.getStartAt().isBefore(now.plusHours(24))) {
 
+                // 환불 요청
                 payment.requestRefund();
 
-                // 현재는 PG 미연동 테스트용 환불 완료 처리
+                // 실제 결제 금액만큼 회원 크레딧 복구
+                member.restoreCredit(payment.getAmount());
+
+                // 환불 완료 처리
                 payment.refund(now);
             }
         }
