@@ -189,6 +189,11 @@ public class Member {
         }
     }
 
+    // 회원 등급 변경 (이미 한 예약은 예약 당시 등급의 요금을 유지한다)
+    public void changeGrade(MemberGrade grade) {
+        this.grade = grade;
+    }
+
     // 노쇼 횟수 초기화
     public void resetNoShowIfNeeded(LocalDateTime now) {
 
