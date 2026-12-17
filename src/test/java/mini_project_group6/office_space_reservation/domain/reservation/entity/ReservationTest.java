@@ -2,7 +2,6 @@ package mini_project_group6.office_space_reservation.domain.reservation.entity;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,15 +19,7 @@ class ReservationTest {
         endAt = startAt.plusHours(1);
 
         reservation =
-                new Reservation(
-                        null,
-                        null,
-                        "테스트 예약",
-                        1,
-                        startAt,
-                        endAt,
-                        MemberGrade.BASIC,
-                        BigDecimal.valueOf(5000));
+                new Reservation(null, null, "테스트 예약", 1, startAt, endAt, MemberGrade.BASIC, 5000L);
 
         reservation.confirm(startAt.minusDays(1));
     }

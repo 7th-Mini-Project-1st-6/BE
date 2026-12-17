@@ -2,7 +2,9 @@ package mini_project_group6.office_space_reservation.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,14 +17,15 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -83,8 +86,8 @@ class AuthApiTest {
         // given
         String username = uniqueUsername();
         String body =
-                "{\"username\": \"%s\", \"password\": \"%s\", \"confirmPassword\": \"%s\", \"name\": \"김민지\", \"email\": \"%s@example.com\", \"phone\": \"010-1234-5678\", \"role\": \"ADMIN\", \"grade\": \"PRO\"}"
-                        .formatted(username, PASSWORD, PASSWORD, username);
+                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s@example.com\", \"phone\": \"010-1234-5678\", \"role\": \"ADMIN\", \"grade\": \"PRO\"}"
+                        .formatted(username, PASSWORD, username);
 
         // when
         mockMvc.perform(json("/api/auth/signup", body));
@@ -176,10 +179,9 @@ class AuthApiTest {
         // given
         String username = uniqueUsername();
         String body =
-                "{\"username\": \"%s\", \"password\": \"%s\", \"confirmPassword\": \"%s\", \"name\": \"%s\", \"email\": \"%s\", \"phone\": \"%s\"}"
+                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"%s\", \"email\": \"%s\", \"phone\": \"%s\"}"
                         .formatted(
                                 field.equals("username") ? value : username,
-                                field.equals("password") ? value : PASSWORD,
                                 field.equals("password") ? value : PASSWORD,
                                 field.equals("name") ? value : "김민지",
                                 field.equals("email") ? value : username + "@example.com",
@@ -279,9 +281,15 @@ class AuthApiTest {
 
     @ParameterizedTest(name = "{0} {1}: 비로그인 {2}, 회원 {3}, 관리자 {4}")
     @CsvSource({
-        "GET,    /api/rooms,               401, 200, 200",
-        "GET,    /api/equipment,           401, 200, 200",
-        "GET,    /api/reservations,        401, 200, 200",
+        "GET,    /api/rooms,                          200, 200, 200",
+        "GET,    /api/equipment,                      200, 200, 200",
+        "GET,    /api/rooms/available,                400, 400, 400",
+        "GET,    /api/equipment/available,            400, 400, 400",
+        "GET,    /api/reservations,                   401, 200, 200",
+        "GET,    /api/reservations/999999/payments,   401, 404, 404",
+        "GET,    /api/members/me,                     401, 200, 200",
+        "PATCH,  /api/members/me/grade,               401, 400, 400",
+        "POST,   /api/v1/ai/chat,                     401, 400, 400",
         "POST,   /api/rooms,               401, 403, 400",
         "PATCH,  /api/rooms/999999,        401, 403, 404",
         "DELETE, /api/rooms/999999,        401, 403, 404",
@@ -293,7 +301,6 @@ class AuthApiTest {
         "GET,    /unknown,                 401, 404, 404",
     })
     @DisplayName("API마다 로그인 여부와 역할에 맞게 접근을 제한한다")
-    @Disabled("임시로 모든 API를 열어 둔 상태. SecurityConfig의 권한 규칙을 되돌리면 다시 켠다.")
     void access(String method, String url, int anonymous, int member, int admin) throws Exception {
         // given
         String username = uniqueUsername();
@@ -308,10 +315,12 @@ class AuthApiTest {
         ResultActions adminResult = call(method, url, adminToken);
 
         // then
-        anonymousResult
-                .andExpect(status().is(anonymous))
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
-                .andExpect(jsonPath("$.errors").isArray());
+        anonymousResult.andExpect(status().is(anonymous));
+        if (anonymous == 401) {
+            anonymousResult
+                    .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                    .andExpect(jsonPath("$.errors").isArray());
+        }
         memberResult.andExpect(status().is(member));
         if (member == 403) {
             memberResult
@@ -379,7 +388,6 @@ class AuthApiTest {
 
     @Test
     @DisplayName("로그인한 뒤 역할이 바뀌면 다시 로그인하지 않아도 바로 반영된다")
-    @Disabled("임시로 모든 API를 열어 둔 상태. SecurityConfig의 권한 규칙을 되돌리면 다시 켠다.")
     void roleChangedAfterLogin() throws Exception {
         // given
         String username = uniqueUsername();
@@ -547,6 +555,45 @@ class AuthApiTest {
         }
     }
 
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"http://localhost:3000", "http://127.0.0.1:3000"})
+    @DisplayName("허용한 프론트 주소의 사전 요청이면 200과 CORS 허용 헤더를 응답한다")
+    void corsAllowedOrigin(String origin) throws Exception {
+        // given: 허용한 프론트 주소
+
+        // when
+        ResultActions result = preflight(origin);
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin));
+    }
+
+    @Test
+    @DisplayName("허용하지 않은 주소의 사전 요청이면 403을 응답하고 CORS 허용 헤더를 보내지 않는다")
+    void corsDisallowedOrigin() throws Exception {
+        // given
+        String origin = "http://evil.com";
+
+        // when
+        ResultActions result = preflight(origin);
+
+        // then
+        result.andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+    }
+
+    // 브라우저가 실제 요청 전에 보내는 사전 요청(preflight)
+    private ResultActions preflight(String origin) throws Exception {
+        return mockMvc.perform(
+                options("/api/reservations")
+                        .header(HttpHeaders.ORIGIN, origin)
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                        .header(
+                                HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS,
+                                "authorization,content-type"));
+    }
+
     private ResultActions requestFindId(String email, String phone) throws Exception {
         return mockMvc.perform(
                 json(
@@ -575,8 +622,8 @@ class AuthApiTest {
         return mockMvc.perform(
                 json(
                         "/api/auth/signup",
-                        "{\"username\": \"%s\", \"password\": \"%s\", \"confirmPassword\": \"%s\", \"name\": \"김민지\", \"email\": \"%s\", \"phone\": \"%s\"}"
-                                .formatted(username, password, password, email, PHONE)));
+                        "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s\", \"phone\": \"%s\"}"
+                                .formatted(username, password, email, PHONE)));
     }
 
     private ResultActions login(String username, String password) throws Exception {

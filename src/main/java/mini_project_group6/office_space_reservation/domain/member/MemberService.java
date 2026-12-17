@@ -95,6 +95,17 @@ public class MemberService {
         return member;
     }
 
+    // 내 등급 변경
+    @Transactional
+    public Member changeMyGrade(Long memberId, MemberGrade grade) {
+
+        Member member = findById(memberId);
+
+        member.changeGrade(grade);
+
+        return member;
+    }
+
     // 회원 ID로 조회
     public Member findById(Long memberId) {
         return memberRepository

@@ -5,7 +5,6 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
-import java.math.BigDecimal;
 import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -27,7 +26,7 @@ public class RoomUpdateRequest {
 
     @PositiveOrZero
     @Digits(integer = 10, fraction = 2)
-    private BigDecimal pricePer30min;
+    private Long pricePer30min;
 
     private List<String> facilities;
 

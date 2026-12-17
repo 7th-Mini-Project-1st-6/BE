@@ -2,7 +2,6 @@ package mini_project_group6.office_space_reservation.ai.port.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -61,11 +60,10 @@ class BackendWorkspaceAdapterTest {
                                 3,
                                 RoomType.MEETING_ROOM,
                                 6,
-                                new BigDecimal("5000.00"),
+                                5000L,
                                 List.of("화이트보드", "TV"),
                                 "테스트 회의실"));
-        Equipment gear =
-                equipmentRepository.save(new Equipment("빔프로젝터", new BigDecimal("1500.00"), 3));
+        Equipment gear = equipmentRepository.save(new Equipment("빔프로젝터", 1500L, 3));
 
         // 2. MemberStatusPort 실DB 조회 검증
         MemberStatusDto status = memberStatusPort.getMemberStatus(member.getMemberId());

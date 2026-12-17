@@ -1,6 +1,5 @@
 package mini_project_group6.office_space_reservation.domain.reservation.service;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -123,7 +122,7 @@ public class ReservationEquipmentService {
                                 .toList();
 
         // 기존 장비 단가 조회
-        Map<Long, BigDecimal> existingPrices =
+        Map<Long, Long> existingPrices =
                 existingEquipments.stream()
                         .collect(
                                 Collectors.toMap(
@@ -233,22 +232,23 @@ public class ReservationEquipmentService {
     }
 
     // 장비 대여 요금 계산
-    public BigDecimal calculateAmount(
+    public Long calculateAmount(
             List<EquipmentSelection> selections, LocalDateTime startAt, LocalDateTime endAt) {
 
         long units = Duration.between(startAt, endAt).toMinutes() / 30;
 
-        BigDecimal totalAmount = BigDecimal.ZERO;
+        long totalAmount = 0L;
 
         for (EquipmentSelection selection : selections) {
 
-            BigDecimal amount =
-                    selection
-                            .unitPricePer30min()
-                            .multiply(BigDecimal.valueOf(selection.quantity()))
-                            .multiply(BigDecimal.valueOf(units));
+            long amount =
+                    Math.multiplyExact(
+                            Math.multiplyExact(
+                                    selection.unitPricePer30min(),
+                                    selection.quantity().longValue()),
+                            units);
 
-            totalAmount = totalAmount.add(amount);
+            totalAmount = Math.addExact(totalAmount, amount);
         }
 
         return totalAmount;
@@ -256,5 +256,5 @@ public class ReservationEquipmentService {
 
     // 검증된 장비 정보
     public record EquipmentSelection(
-            Equipment equipment, Integer quantity, BigDecimal unitPricePer30min) {}
+            Equipment equipment, Integer quantity, Long unitPricePer30min) {}
 }
