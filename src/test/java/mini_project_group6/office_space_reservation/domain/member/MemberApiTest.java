@@ -10,6 +10,8 @@ import com.jayway.jsonpath.JsonPath;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -130,19 +132,72 @@ class MemberApiTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
+    @Test
+    @DisplayName("로그인한 회원은 자신의 등급을 PRO로 바꿀 수 있다")
+    void changeGradeToPro() throws Exception {
+        // given
+        String token = signupAndGetToken(uniqueUsername());
+
+        // when
+        ResultActions result = changeGrade(token, "{\"grade\": \"PRO\"}");
+
+        // then
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.grade").value("PRO"));
+        mockMvc.perform(get("/api/members/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.grade").value("PRO"));
+    }
+
+    @Test
+    @DisplayName("PRO 회원은 BASIC으로 되돌릴 수 있다")
+    void changeGradeBackToBasic() throws Exception {
+        // given
+        String token = signupAndGetToken(uniqueUsername());
+        changeGrade(token, "{\"grade\": \"PRO\"}").andExpect(status().isOk());
+
+        // when
+        ResultActions result = changeGrade(token, "{\"grade\": \"BASIC\"}");
+
+        // then
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.grade").value("BASIC"));
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"{}", "{\"grade\": null}", "{\"grade\": \"GOLD\"}"})
+    @DisplayName("등급을 보내지 않거나 없는 등급이면 400을 응답하고 등급을 바꾸지 않는다")
+    void changeGradeInvalid(String body) throws Exception {
+        // given
+        String token = signupAndGetToken(uniqueUsername());
+
+        // when
+        ResultActions result = changeGrade(token, body);
+
+        // then
+        result.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        mockMvc.perform(get("/api/members/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.grade").value("BASIC"));
+    }
+
+    private ResultActions changeGrade(String token, String body) throws Exception {
+        return mockMvc.perform(
+                patch("/api/members/me/grade")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body));
+    }
+
     private String signupAndGetToken(String username) throws Exception {
         String body =
                 """
                 {
                     "username": "%s",
                     "password": "%s",
-                    "confirmPassword": "%s",
                     "name": "김민지",
                     "email": "%s@example.com",
                     "phone": "%s"
                 }
                 """
-                        .formatted(username, PASSWORD, PASSWORD, username, PHONE);
+                        .formatted(username, PASSWORD, username, PHONE);
 
         ResultActions result =
                 mockMvc.perform(

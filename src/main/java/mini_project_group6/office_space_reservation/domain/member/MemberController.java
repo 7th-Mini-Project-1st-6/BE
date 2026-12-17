@@ -3,6 +3,7 @@ package mini_project_group6.office_space_reservation.domain.member;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mini_project_group6.office_space_reservation.auth.CustomUserDetails;
+import mini_project_group6.office_space_reservation.domain.member.dto.MemberGradeUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.member.dto.MemberResponse;
 import mini_project_group6.office_space_reservation.domain.member.dto.MemberUpdateRequest;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,17 @@ public class MemberController {
             @Valid @RequestBody MemberUpdateRequest request) {
 
         Member member = memberService.updateMyInfo(userDetails.getMemberId(), request);
+
+        return MemberResponse.from(member);
+    }
+
+    // 내 등급 변경
+    @PatchMapping("/me/grade")
+    public MemberResponse changeMyGrade(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody MemberGradeUpdateRequest request) {
+
+        Member member = memberService.changeMyGrade(userDetails.getMemberId(), request.getGrade());
 
         return MemberResponse.from(member);
     }
