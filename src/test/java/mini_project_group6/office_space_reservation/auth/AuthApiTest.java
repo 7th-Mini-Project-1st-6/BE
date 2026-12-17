@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -25,6 +26,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -42,12 +48,14 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 class AuthApiTest {
 
     private static final String PASSWORD = "password1234";
+    private static final String PHONE = "010-1234-5678";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private JwtEncoder jwtEncoder;
 
     @Test
-    @DisplayName("회원가입하면 201과 일반 회원 정보를 응답하고 비밀번호는 암호화해 저장한다")
+    @DisplayName("회원가입하면 201과 토큰, 일반 회원 정보를 응답하고 비밀번호는 암호화해 저장한다")
     void signup() throws Exception {
         // given
         String username = uniqueUsername();
@@ -57,14 +65,16 @@ class AuthApiTest {
 
         // then
         result.andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").isNumber())
-                .andExpect(jsonPath("$.username").value(username))
-                .andExpect(jsonPath("$.name").value("김민지"))
-                .andExpect(jsonPath("$.email").value(username + "@example.com"))
-                .andExpect(jsonPath("$.grade").value("BASIC"))
-                .andExpect(jsonPath("$.role").value("MEMBER"))
-                .andExpect(jsonPath("$.password").doesNotExist());
+                .andExpect(jsonPath("$.member.id").isNumber())
+                .andExpect(jsonPath("$.member.username").value(username))
+                .andExpect(jsonPath("$.member.name").value("김민지"))
+                .andExpect(jsonPath("$.member.email").value(username + "@example.com"))
+                .andExpect(jsonPath("$.member.grade").value("BASIC"))
+                .andExpect(jsonPath("$.member.role").value("MEMBER"))
+                .andExpect(jsonPath("$.member.password").doesNotExist());
         assertThat(column("password", username)).startsWith("$2").doesNotContain(PASSWORD);
+        assertThat(column("phone", username)).isEqualTo("01012345678");
+        call("GET", "/api/reservations", token(result)).andExpect(status().isOk());
     }
 
     @Test
@@ -73,7 +83,7 @@ class AuthApiTest {
         // given
         String username = uniqueUsername();
         String body =
-                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s@example.com\", \"role\": \"ADMIN\", \"grade\": \"PRO\"}"
+                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s@example.com\", \"phone\": \"010-1234-5678\", \"role\": \"ADMIN\", \"grade\": \"PRO\"}"
                         .formatted(username, PASSWORD, username);
 
         // when
@@ -157,18 +167,22 @@ class AuthApiTest {
         "name, ''",
         "email, not-an-email",
         "email, ''",
+        "phone, ''",
+        "phone, 02-123-4567",
+        "phone, 010-1234-567a",
     })
     @DisplayName("입력값이 올바르지 않으면 400과 해당 필드를 응답한다")
     void signupInvalid(String field, String value) throws Exception {
         // given
         String username = uniqueUsername();
         String body =
-                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"%s\", \"email\": \"%s\"}"
+                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"%s\", \"email\": \"%s\", \"phone\": \"%s\"}"
                         .formatted(
                                 field.equals("username") ? value : username,
                                 field.equals("password") ? value : PASSWORD,
                                 field.equals("name") ? value : "김민지",
-                                field.equals("email") ? value : username + "@example.com");
+                                field.equals("email") ? value : username + "@example.com",
+                                field.equals("phone") ? value : PHONE);
 
         // when
         ResultActions result = mockMvc.perform(json("/api/auth/signup", body));
@@ -384,12 +398,184 @@ class AuthApiTest {
         asMemberAgain.andExpect(status().isForbidden());
     }
 
+    @Test
+    @DisplayName("토큰 버전이 없는 예전 토큰은 쓸 수 없다")
+    void tokenWithoutVersion() throws Exception {
+        // given
+        String username = uniqueUsername();
+        signup(username, PASSWORD, username + "@example.com");
+        JwtClaimsSet claims =
+                JwtClaimsSet.builder()
+                        .subject(username)
+                        .expiresAt(Instant.now().plusSeconds(600))
+                        .build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        String oldToken =
+                jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+
+        // when
+        ResultActions result = call("GET", "/api/reservations", oldToken);
+
+        // then
+        result.andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"minji, mi***", "abcd, ab**", "abc, a**", "ab, a*", "z, *"})
+    @DisplayName("이메일과 전화번호가 일치하면 일부를 가린 아이디를 응답한다")
+    void findId(String username, String masked) throws Exception {
+        // given
+        signup(username, PASSWORD, username + "@find-id.com");
+
+        // when
+        ResultActions result = requestFindId(username + "@FIND-ID.com", "01012345678");
+
+        // then
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.username").value(masked));
+    }
+
+    @Test
+    @DisplayName("이메일과 전화번호가 일치하지 않거나 탈퇴한 회원이면 아이디 찾기에 404를 응답한다")
+    void findIdNotFound() throws Exception {
+        // given
+        String username = uniqueUsername();
+        signup(username, PASSWORD, username + "@example.com");
+        String withdrawn = uniqueUsername();
+        signup(withdrawn, PASSWORD, withdrawn + "@example.com");
+        withdraw(withdrawn);
+        String noPhone = uniqueUsername();
+        signup(noPhone, PASSWORD, noPhone + "@example.com");
+        jdbcTemplate.update("update members set phone = null where username = ?", noPhone);
+
+        // when
+        List<ResultActions> results =
+                List.of(
+                        requestFindId(username + "@example.com", "010-9999-9999"),
+                        requestFindId(uniqueUsername() + "@example.com", PHONE),
+                        requestFindId(withdrawn + "@example.com", PHONE),
+                        requestFindId(noPhone + "@example.com", PHONE));
+
+        // then
+        for (ResultActions result : results) {
+            result.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
+        }
+    }
+
+    @ParameterizedTest(name = "{2}: {0}, {1}")
+    @CsvSource({
+        "not-an-email, 010-1234-5678, email",
+        "minji@example.com, '', phone",
+        "minji@example.com, 1234, phone",
+    })
+    @DisplayName("이메일이나 전화번호 형식이 올바르지 않으면 아이디 찾기에 400을 응답한다")
+    void findIdInvalid(String email, String phone, String field) throws Exception {
+        // given: 잘못된 값은 파라미터로 받는다.
+
+        // when
+        ResultActions result = requestFindId(email, phone);
+
+        // then
+        result.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value(field));
+    }
+
+    @Test
+    @DisplayName("비밀번호를 재설정하면 새 비밀번호로만 로그인되고 기존 토큰은 쓸 수 없다")
+    void resetPassword() throws Exception {
+        // given
+        String username = uniqueUsername();
+        String oldToken = token(signup(username, PASSWORD, username + "@example.com"));
+
+        // when
+        ResultActions result =
+                resetPassword(username + "@EXAMPLE.com", "01012345678", "new-password");
+
+        // then
+        result.andExpect(status().isNoContent());
+        login(username, PASSWORD).andExpect(status().isUnauthorized());
+        login(username, "new-password").andExpect(status().isOk());
+        call("GET", "/api/reservations", oldToken).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("이메일과 전화번호가 일치하지 않거나 탈퇴한 회원이면 재설정하지 않고 404를 응답한다")
+    void resetPasswordNotFound() throws Exception {
+        // given
+        String username = uniqueUsername();
+        signup(username, PASSWORD, username + "@example.com");
+        String withdrawn = uniqueUsername();
+        signup(withdrawn, PASSWORD, withdrawn + "@example.com");
+        withdraw(withdrawn);
+        String noPhone = uniqueUsername();
+        signup(noPhone, PASSWORD, noPhone + "@example.com");
+        jdbcTemplate.update("update members set phone = null where username = ?", noPhone);
+
+        // when
+        List<ResultActions> results =
+                List.of(
+                        resetPassword(username + "@example.com", "010-9999-9999", "new-password"),
+                        resetPassword(uniqueUsername() + "@example.com", PHONE, "new-password"),
+                        resetPassword(withdrawn + "@example.com", PHONE, "new-password"),
+                        resetPassword(noPhone + "@example.com", PHONE, "new-password"));
+
+        // then
+        for (ResultActions result : results) {
+            result.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
+        }
+        login(username, PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("새 비밀번호도 회원가입과 같은 조건을 지켜야 한다")
+    void resetPasswordInvalid() throws Exception {
+        // given
+        String username = uniqueUsername();
+        signup(username, PASSWORD, username + "@example.com");
+
+        // when
+        ResultActions tooShort = resetPassword(username + "@example.com", PHONE, "short");
+        ResultActions tooLong = resetPassword(username + "@example.com", PHONE, "가".repeat(25));
+
+        // then
+        for (ResultActions result : List.of(tooShort, tooLong)) {
+            result.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("newPassword"));
+        }
+    }
+
+    private ResultActions requestFindId(String email, String phone) throws Exception {
+        return mockMvc.perform(
+                json(
+                        "/api/auth/find-id",
+                        "{\"email\": \"%s\", \"phone\": \"%s\"}".formatted(email, phone)));
+    }
+
+    private ResultActions resetPassword(String email, String phone, String newPassword)
+            throws Exception {
+        return mockMvc.perform(
+                json(
+                        "/api/auth/reset-password",
+                        "{\"email\": \"%s\", \"phone\": \"%s\", \"newPassword\": \"%s\"}"
+                                .formatted(email, phone, newPassword)));
+    }
+
+    private void withdraw(String username) {
+        jdbcTemplate.update("update members set status = 'WITHDRAWN' where username = ?", username);
+    }
+
+    private static String token(ResultActions result) throws Exception {
+        return JsonPath.read(body(result), "$.accessToken");
+    }
+
     private ResultActions signup(String username, String password, String email) throws Exception {
         return mockMvc.perform(
                 json(
                         "/api/auth/signup",
-                        "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s\"}"
-                                .formatted(username, password, email)));
+                        "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s\", \"phone\": \"%s\"}"
+                                .formatted(username, password, email, PHONE)));
     }
 
     private ResultActions login(String username, String password) throws Exception {

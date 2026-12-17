@@ -5,6 +5,8 @@ import mini_project_group6.office_space_reservation.auth.dto.LoginRequest;
 import mini_project_group6.office_space_reservation.auth.dto.LoginResponse;
 import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
+import mini_project_group6.office_space_reservation.domain.member.MemberService;
+import mini_project_group6.office_space_reservation.domain.member.dto.MemberCreateRequest;
 import mini_project_group6.office_space_reservation.domain.member.dto.MemberResponse;
 import mini_project_group6.office_space_reservation.exception.BusinessException;
 import mini_project_group6.office_space_reservation.exception.ErrorCode;
@@ -20,7 +22,13 @@ public class AuthService {
 
     private final AuthenticationManager authenticationManager;
     private final MemberRepository memberRepository;
+    private final MemberService memberService;
     private final TokenProvider tokenProvider;
+
+    // 가입하면 바로 로그인한 것으로 처리한다.
+    public LoginResponse signup(MemberCreateRequest request) {
+        return toLoginResponse(memberService.register(request));
+    }
 
     public LoginResponse login(LoginRequest request) {
         String username = authenticate(request);
@@ -29,8 +37,12 @@ public class AuthService {
                         .findByUsername(username)
                         .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
 
+        return toLoginResponse(member);
+    }
+
+    private LoginResponse toLoginResponse(Member member) {
         return new LoginResponse(
-                tokenProvider.createToken(username),
+                tokenProvider.createToken(member.getUsername(), member.getTokenVersion()),
                 "Bearer",
                 tokenProvider.getValiditySeconds(),
                 MemberResponse.from(member));

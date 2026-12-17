@@ -8,6 +8,9 @@ import java.security.SecureRandom;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import mini_project_group6.office_space_reservation.auth.AuthProperties;
+import mini_project_group6.office_space_reservation.auth.CustomUserDetails;
+import mini_project_group6.office_space_reservation.auth.CustomUserDetailsService;
+import mini_project_group6.office_space_reservation.auth.TokenProvider;
 import mini_project_group6.office_space_reservation.exception.ErrorCode;
 import mini_project_group6.office_space_reservation.exception.ErrorResponse;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -18,6 +21,7 @@ import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -25,7 +29,6 @@ import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -50,7 +53,7 @@ public class SecurityConfig {
     @Bean
     @Profile("!lite")
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http, JsonMapper jsonMapper, UserDetailsService userDetailsService)
+            HttpSecurity http, JsonMapper jsonMapper, CustomUserDetailsService userDetailsService)
             throws Exception {
         // 401: 로그인하지 않았거나 토큰이 올바르지 않을 때의 응답
         AuthenticationEntryPoint unauthorized =
@@ -75,9 +78,13 @@ public class SecurityConfig {
                 //                 // 서버 내부의 에러 처리 요청: 막으면 원래 에러 대신 401이 나갈 수 있어 허용한다.
                 //                 .dispatcherTypeMatchers(DispatcherType.ERROR)
                 //                 .permitAll()
-                //                 // 회원가입, 로그인: 누구나
+                //                 // 회원가입, 로그인, 아이디 찾기, 비밀번호 재설정: 누구나
                 //                 .requestMatchers(
-                //                         HttpMethod.POST, "/api/auth/signup", "/api/auth/login")
+                //                         HttpMethod.POST,
+                //                         "/api/auth/signup",
+                //                         "/api/auth/login",
+                //                         "/api/auth/find-id",
+                //                         "/api/auth/reset-password")
                 //                 .permitAll()
                 //                 // 회의실, 장비 조회: 로그인한 회원
                 //                 .requestMatchers(
@@ -153,13 +160,18 @@ public class SecurityConfig {
         return bytes;
     }
 
-    // 토큰의 로그인 ID로 회원을 다시 조회해 탈퇴와 역할 변경을 바로 반영한다.
+    // 토큰의 로그인 ID로 회원을 다시 조회해 탈퇴, 역할 변경, 비밀번호 변경을 바로 반영한다.
     private static Converter<Jwt, AbstractAuthenticationToken> memberConverter(
-            UserDetailsService userDetailsService) {
+            CustomUserDetailsService userDetailsService) {
         return jwt -> {
-            UserDetails user = userDetailsService.loadUserByUsername(jwt.getSubject());
+            CustomUserDetails user = userDetailsService.loadUserByUsername(jwt.getSubject());
             if (!user.isEnabled()) {
                 throw new DisabledException("탈퇴한 회원입니다.");
+            }
+            // 비밀번호를 바꾸기 전에 발급한 토큰은 버전이 다르다.
+            if (!(jwt.getClaim(TokenProvider.VERSION_CLAIM) instanceof Number version)
+                    || version.longValue() != user.getTokenVersion()) {
+                throw new CredentialsExpiredException("더 이상 쓸 수 없는 토큰입니다.");
             }
             return UsernamePasswordAuthenticationToken.authenticated(
                     user, null, user.getAuthorities());

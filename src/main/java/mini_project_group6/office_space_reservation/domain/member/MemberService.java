@@ -31,7 +31,7 @@ public class MemberService {
         }
 
         // 이메일 중복 확인 (대소문자를 구분하지 않도록 소문자로 저장)
-        String email = request.getEmail().toLowerCase(Locale.ROOT);
+        String email = normalizeEmail(request.getEmail());
         if (memberRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
@@ -41,7 +41,12 @@ public class MemberService {
 
         // 회원 생성 (BASIC 등급 자동 설정)
         Member member =
-                new Member(request.getUsername(), encodedPassword, request.getName(), email);
+                new Member(
+                        request.getUsername(),
+                        encodedPassword,
+                        request.getName(),
+                        email,
+                        normalizePhone(request.getPhone()));
 
         try {
             return memberRepository.saveAndFlush(member);
@@ -50,6 +55,29 @@ public class MemberService {
             throw new BusinessException(
                     isEmailConflict(e) ? ErrorCode.DUPLICATE_EMAIL : ErrorCode.DUPLICATE_USERNAME);
         }
+    }
+
+    // 아이디 찾기 (이메일과 전화번호가 일치하면 일부를 가린 아이디를 돌려준다)
+    public String findMaskedUsername(String email, String phone) {
+        return memberRepository
+                .findByEmail(normalizeEmail(email))
+                .filter(member -> isActiveWithPhone(member, phone))
+                .map(member -> mask(member.getUsername()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+    }
+
+    // 비밀번호 재설정
+    @Transactional
+    public void resetPassword(String email, String phone, String newPassword) {
+
+        // 회원을 잠그는 시간을 줄이도록 오래 걸리는 암호화를 먼저 한다.
+        String encodedPassword = passwordEncoder.encode(newPassword);
+
+        memberRepository
+                .findByEmailForUpdate(normalizeEmail(email))
+                .filter(member -> isActiveWithPhone(member, phone))
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND))
+                .changePassword(encodedPassword);
     }
 
     // 회원 ID로 조회
@@ -69,6 +97,27 @@ public class MemberService {
     // 로그인 ID 중복 확인
     public boolean existsByUsername(String username) {
         return memberRepository.existsByUsername(username);
+    }
+
+    // 탈퇴하지 않았고 전화번호가 일치하는지 확인한다. 전화번호가 없는 회원은 일치하지 않는다.
+    private static boolean isActiveWithPhone(Member member, String phone) {
+        return member.getStatus() == MemberStatus.ACTIVE
+                && normalizePhone(phone).equals(member.getPhone());
+    }
+
+    // 대소문자를 구분하지 않도록 소문자로 바꾼다.
+    private static String normalizeEmail(String email) {
+        return email.toLowerCase(Locale.ROOT);
+    }
+
+    private static String normalizePhone(String phone) {
+        return phone.replace("-", "");
+    }
+
+    // 앞 두 글자만 보여 준다. 세 글자 이하면 절반만 보여 준다. 예: minji -> mi***, abc -> a**
+    private static String mask(String username) {
+        int visible = Math.min(2, username.length() / 2);
+        return username.substring(0, visible) + "*".repeat(username.length() - visible);
     }
 
     private static boolean isEmailConflict(DataIntegrityViolationException e) {
