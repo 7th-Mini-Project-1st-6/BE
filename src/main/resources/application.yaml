@@ -39,8 +39,14 @@ app:
     max-concurrent-requests: 20
     chat-timeout-seconds: 15
     vector-store:
-      type: simple # simple | pgvector
+      type: ${AI_VECTOR_STORE_TYPE:simple} # simple | pgvector
       simple-file: .ai-cache/simple-vector-store.json
+      pgvector:
+        url: ${PGVECTOR_URL:jdbc:postgresql://localhost:5433/workspace_vector}
+        username: ${PGVECTOR_USERNAME:postgres}
+        password: ${PGVECTOR_PASSWORD:postgres}
+        table-name: vector_store
+        dimensions: 768
     benchmark:
       dataset-path: classpath:eval/eval-dataset.json
       concurrency: 1 # 병렬 실행 시 2~4로 조정 (예: -Dapp.ai.benchmark.concurrency=3)

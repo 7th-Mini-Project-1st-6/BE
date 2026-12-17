@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
@@ -32,6 +33,29 @@ public class AiTraceContext implements AutoCloseable {
     private int inputTokens = 0;
     private int outputTokens = 0;
     private String status = "OK";
+    private volatile PreparedActionEvent preparedAction;
+    private volatile Consumer<StatusEvent> statusListener;
+
+    public record PreparedActionEvent(
+            String confirmationToken, String actionType, String summary, String instruction) {}
+
+    public record StatusEvent(String stage, String tool, String message) {}
+
+    public void setStatusListener(Consumer<StatusEvent> statusListener) {
+        this.statusListener = statusListener;
+    }
+
+    public void emitStatus(String stage, String tool, String message) {
+        Consumer<StatusEvent> listener = this.statusListener;
+        if (listener != null) {
+            listener.accept(new StatusEvent(stage, tool, message));
+        }
+    }
+
+    public void recordPreparedAction(
+            String token, String actionType, String summary, String instruction) {
+        this.preparedAction = new PreparedActionEvent(token, actionType, summary, instruction);
+    }
 
     private AiTraceContext(Long userId, String conversationId) {
         this.requestId = UUID.randomUUID().toString().substring(0, 8);
@@ -39,7 +63,7 @@ public class AiTraceContext implements AutoCloseable {
         this.conversationId = conversationId;
         this.startedAtMs = System.currentTimeMillis();
         MDC.put("requestId", this.requestId);
-        MDC.put("userId", String.valueOf(userId));
+        MDC.put("userId", userId != null ? String.valueOf(userId) : "guest");
     }
 
     public static AiTraceContext start(Long userId, String conversationId) {
