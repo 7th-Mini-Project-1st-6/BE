@@ -1,5 +1,7 @@
 package mini_project_group6.office_space_reservation.domain.member;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mini_project_group6.office_space_reservation.auth.CustomUserDetails;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+@Tag(name = "회원")
 @RestController
 @RequestMapping("/api/members")
 @RequiredArgsConstructor
@@ -22,7 +25,7 @@ public class MemberController {
 
     private final MemberService memberService;
 
-    // 내 정보 조회
+    @Operation(summary = "내 정보 조회")
     @GetMapping("/me")
     public MemberResponse getMyInfo(@AuthenticationPrincipal CustomUserDetails userDetails) {
 
@@ -31,7 +34,7 @@ public class MemberController {
         return MemberResponse.from(member);
     }
 
-    // 내 프로필 수정
+    @Operation(summary = "내 프로필 수정", description = "닉네임과 프로필 이미지 URL 중 보낸 값만 수정합니다.")
     @PatchMapping("/me")
     @ResponseStatus(HttpStatus.OK)
     public MemberResponse updateMyInfo(
@@ -43,7 +46,9 @@ public class MemberController {
         return MemberResponse.from(member);
     }
 
-    // 내 등급 변경
+    @Operation(
+            summary = "내 등급 변경",
+            description = "BASIC 또는 PRO로 바로 바뀝니다. 이미 한 예약은 예약 당시 등급의 요금을 유지합니다.")
     @PatchMapping("/me/grade")
     public MemberResponse changeMyGrade(
             @AuthenticationPrincipal CustomUserDetails userDetails,
