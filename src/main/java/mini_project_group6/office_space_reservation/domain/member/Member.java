@@ -57,10 +57,6 @@ public class Member {
     @Column(nullable = false, length = 20)
     private MemberGrade grade;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private MemberStatus status = MemberStatus.ACTIVE;
-
     @Column(nullable = false)
     private int noShowCount = 0;
 
@@ -77,7 +73,6 @@ public class Member {
         this.username = username;
         this.password = password;
         this.grade = MemberGrade.BASIC;
-        this.status = MemberStatus.ACTIVE;
         this.noShowCount = 0;
     }
 
@@ -135,10 +130,6 @@ public class Member {
         return grade;
     }
 
-    public MemberStatus getStatus() {
-        return status;
-    }
-
     public int getNoShowCount() {
         return noShowCount;
     }
@@ -159,6 +150,11 @@ public class Member {
     public void changePassword(String encodedPassword) {
         this.password = encodedPassword;
         this.tokenVersion++;
+    }
+
+    // 예약 이용 정지 기간인지 확인
+    public boolean isSuspended(LocalDateTime now) {
+        return this.suspendedUntil != null && now.isBefore(this.suspendedUntil);
     }
 
     // 노쇼 횟수 초기화

@@ -1,7 +1,9 @@
 package mini_project_group6.office_space_reservation.domain.member;
 
+import java.time.LocalDateTime;
 import java.util.Locale;
 import mini_project_group6.office_space_reservation.domain.member.dto.MemberCreateRequest;
+import mini_project_group6.office_space_reservation.domain.member.dto.MyInfoResponse;
 import mini_project_group6.office_space_reservation.exception.BusinessException;
 import mini_project_group6.office_space_reservation.exception.ErrorCode;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -57,11 +59,19 @@ public class MemberService {
         }
     }
 
+    // 내 정보 조회
+    public MyInfoResponse getMyInfo(Long memberId) {
+        return memberRepository
+                .findById(memberId)
+                .map(member -> MyInfoResponse.from(member, LocalDateTime.now()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    }
+
     // 아이디 찾기 (이메일과 전화번호가 일치하면 일부를 가린 아이디를 돌려준다)
     public String findMaskedUsername(String email, String phone) {
         return memberRepository
                 .findByEmail(normalizeEmail(email))
-                .filter(member -> isActiveWithPhone(member, phone))
+                .filter(member -> hasPhone(member, phone))
                 .map(member -> mask(member.getUsername()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
     }
@@ -75,7 +85,7 @@ public class MemberService {
 
         memberRepository
                 .findByEmailForUpdate(normalizeEmail(email))
-                .filter(member -> isActiveWithPhone(member, phone))
+                .filter(member -> hasPhone(member, phone))
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND))
                 .changePassword(encodedPassword);
     }
@@ -99,10 +109,9 @@ public class MemberService {
         return memberRepository.existsByUsername(username);
     }
 
-    // 탈퇴하지 않았고 전화번호가 일치하는지 확인한다. 전화번호가 없는 회원은 일치하지 않는다.
-    private static boolean isActiveWithPhone(Member member, String phone) {
-        return member.getStatus() == MemberStatus.ACTIVE
-                && normalizePhone(phone).equals(member.getPhone());
+    // 전화번호가 일치하는지 확인한다. 전화번호가 없는 회원은 일치하지 않는다.
+    private static boolean hasPhone(Member member, String phone) {
+        return normalizePhone(phone).equals(member.getPhone());
     }
 
     // 대소문자를 구분하지 않도록 소문자로 바꾼다.

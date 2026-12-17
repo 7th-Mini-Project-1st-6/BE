@@ -22,7 +22,6 @@ import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.CredentialsExpiredException;
-import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -160,14 +159,11 @@ public class SecurityConfig {
         return bytes;
     }
 
-    // 토큰의 로그인 ID로 회원을 다시 조회해 탈퇴, 역할 변경, 비밀번호 변경을 바로 반영한다.
+    // 토큰의 로그인 ID로 회원을 다시 조회해 역할 변경과 비밀번호 변경을 바로 반영한다.
     private static Converter<Jwt, AbstractAuthenticationToken> memberConverter(
             CustomUserDetailsService userDetailsService) {
         return jwt -> {
             CustomUserDetails user = userDetailsService.loadUserByUsername(jwt.getSubject());
-            if (!user.isEnabled()) {
-                throw new DisabledException("탈퇴한 회원입니다.");
-            }
             // 비밀번호를 바꾸기 전에 발급한 토큰은 버전이 다르다.
             if (!(jwt.getClaim(TokenProvider.VERSION_CLAIM) instanceof Number version)
                     || version.longValue() != user.getTokenVersion()) {

@@ -61,6 +61,9 @@ class SwaggerConfigTest {
                 .andExpect(jsonPath("$.paths['/api/auth/login'].post.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/api/auth/signup'].post.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/api/auth/find-id'].post.security").isEmpty())
-                .andExpect(jsonPath("$.paths['/api/auth/reset-password'].post.security").isEmpty());
+                .andExpect(jsonPath("$.paths['/api/auth/reset-password'].post.security").isEmpty())
+                // 로그인한 회원은 토큰에서 꺼내므로 입력값으로 표시하지 않는다.
+                .andExpect(jsonPath("$.paths['/api/members/me'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/members/me'].get.parameters").doesNotExist());
     }
 }

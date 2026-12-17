@@ -12,7 +12,6 @@ import mini_project_group6.office_space_reservation.exception.BusinessException;
 import mini_project_group6.office_space_reservation.exception.ErrorCode;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Service;
 
@@ -48,7 +47,7 @@ public class AuthService {
                 MemberResponse.from(member));
     }
 
-    // 없는 아이디, 틀린 비밀번호, 탈퇴한 회원을 구분할 수 없도록 같은 에러로 응답한다.
+    // 없는 아이디와 틀린 비밀번호를 구분할 수 없도록 같은 에러로 응답한다.
     private String authenticate(LoginRequest request) {
         try {
             return authenticationManager
@@ -56,7 +55,7 @@ public class AuthService {
                             UsernamePasswordAuthenticationToken.unauthenticated(
                                     request.getUsername(), request.getPassword()))
                     .getName();
-        } catch (BadCredentialsException | DisabledException e) {
+        } catch (BadCredentialsException e) {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
     }

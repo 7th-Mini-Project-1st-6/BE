@@ -252,28 +252,18 @@ class AuthApiTest {
     }
 
     @Test
-    @DisplayName("탈퇴한 회원은 로그인할 수 없고 이용 정지된 회원은 로그인할 수 있다")
-    void loginByStatus() throws Exception {
+    @DisplayName("이용 정지된 회원도 로그인할 수 있다")
+    void loginSuspended() throws Exception {
         // given
-        String withdrawn = uniqueUsername();
-        signup(withdrawn, PASSWORD, withdrawn + "@example.com");
-        jdbcTemplate.update(
-                "update members set status = 'WITHDRAWN' where username = ?", withdrawn);
-        String suspended = uniqueUsername();
-        signup(suspended, PASSWORD, suspended + "@example.com");
-        jdbcTemplate.update(
-                "update members set suspended_until = timestamp '2999-01-01 00:00:00' where username = ?",
-                suspended);
+        String username = uniqueUsername();
+        signup(username, PASSWORD, username + "@example.com");
+        suspendUntil(username, "2999-01-01 00:00:00");
 
         // when
-        ResultActions withdrawnLogin = login(withdrawn, PASSWORD);
-        ResultActions suspendedLogin = login(suspended, PASSWORD);
+        ResultActions result = login(username, PASSWORD);
 
         // then
-        withdrawnLogin
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
-        suspendedLogin.andExpect(status().isOk());
+        result.andExpect(status().isOk());
     }
 
     @ParameterizedTest(name = "{0} {1}: 비로그인 {2}, 회원 {3}, 관리자 {4}")
@@ -289,6 +279,7 @@ class AuthApiTest {
         "DELETE, /api/equipment/999999,    401, 403, 404",
         "POST,   /api/v1/admin/unknown,    401, 403, 404",
         "GET,    /api/admin/unknown,       401, 403, 404",
+        "GET,    /api/members/me,          401, 200, 200",
         "GET,    /unknown,                 401, 404, 404",
     })
     @DisplayName("API마다 로그인 여부와 역할에 맞게 접근을 제한한다")
@@ -340,23 +331,6 @@ class AuthApiTest {
                     .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
                     .andExpect(jsonPath("$.message").value("인증이 필요합니다."));
         }
-    }
-
-    @Test
-    @DisplayName("로그인한 뒤 탈퇴하면 기존 토큰으로 더 이상 접근할 수 없다")
-    void withdrawnAfterLogin() throws Exception {
-        // given
-        String username = uniqueUsername();
-        signup(username, PASSWORD, username + "@example.com");
-        String token = JsonPath.read(body(login(username, PASSWORD)), "$.accessToken");
-        jdbcTemplate.update("update members set status = 'WITHDRAWN' where username = ?", username);
-
-        // when
-        ResultActions result = call("GET", "/api/rooms", token);
-
-        // then
-        result.andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
     @Test
@@ -436,14 +410,11 @@ class AuthApiTest {
     }
 
     @Test
-    @DisplayName("이메일과 전화번호가 일치하지 않거나 탈퇴한 회원이면 아이디 찾기에 404를 응답한다")
+    @DisplayName("이메일과 전화번호가 일치하지 않으면 아이디 찾기에 404를 응답한다")
     void findIdNotFound() throws Exception {
         // given
         String username = uniqueUsername();
         signup(username, PASSWORD, username + "@example.com");
-        String withdrawn = uniqueUsername();
-        signup(withdrawn, PASSWORD, withdrawn + "@example.com");
-        withdraw(withdrawn);
         String noPhone = uniqueUsername();
         signup(noPhone, PASSWORD, noPhone + "@example.com");
         jdbcTemplate.update("update members set phone = null where username = ?", noPhone);
@@ -453,7 +424,6 @@ class AuthApiTest {
                 List.of(
                         requestFindId(username + "@example.com", "010-9999-9999"),
                         requestFindId(uniqueUsername() + "@example.com", PHONE),
-                        requestFindId(withdrawn + "@example.com", PHONE),
                         requestFindId(noPhone + "@example.com", PHONE));
 
         // then
@@ -500,14 +470,11 @@ class AuthApiTest {
     }
 
     @Test
-    @DisplayName("이메일과 전화번호가 일치하지 않거나 탈퇴한 회원이면 재설정하지 않고 404를 응답한다")
+    @DisplayName("이메일과 전화번호가 일치하지 않으면 재설정하지 않고 404를 응답한다")
     void resetPasswordNotFound() throws Exception {
         // given
         String username = uniqueUsername();
         signup(username, PASSWORD, username + "@example.com");
-        String withdrawn = uniqueUsername();
-        signup(withdrawn, PASSWORD, withdrawn + "@example.com");
-        withdraw(withdrawn);
         String noPhone = uniqueUsername();
         signup(noPhone, PASSWORD, noPhone + "@example.com");
         jdbcTemplate.update("update members set phone = null where username = ?", noPhone);
@@ -517,7 +484,6 @@ class AuthApiTest {
                 List.of(
                         resetPassword(username + "@example.com", "010-9999-9999", "new-password"),
                         resetPassword(uniqueUsername() + "@example.com", PHONE, "new-password"),
-                        resetPassword(withdrawn + "@example.com", PHONE, "new-password"),
                         resetPassword(noPhone + "@example.com", PHONE, "new-password"));
 
         // then
@@ -546,6 +512,66 @@ class AuthApiTest {
         }
     }
 
+    @Test
+    @DisplayName("내 정보를 조회하면 로그인한 회원의 정보를 응답하고 비밀번호는 넣지 않는다")
+    void myInfo() throws Exception {
+        // given
+        String other = uniqueUsername();
+        signup(other, PASSWORD, other + "@example.com");
+        String username = uniqueUsername();
+        String token = token(signup(username, PASSWORD, username + "@example.com"));
+
+        // when
+        ResultActions result = call("GET", "/api/members/me", token);
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.username").value(username))
+                .andExpect(jsonPath("$.name").value("김민지"))
+                .andExpect(jsonPath("$.email").value(username + "@example.com"))
+                .andExpect(jsonPath("$.phone").value("01012345678"))
+                .andExpect(jsonPath("$.grade").value("BASIC"))
+                .andExpect(jsonPath("$.role").value("MEMBER"))
+                .andExpect(jsonPath("$.noShowCount").value(0))
+                .andExpect(jsonPath("$.suspendedUntil").isEmpty())
+                .andExpect(jsonPath("$.suspended").value(false))
+                .andExpect(jsonPath("$.password").doesNotExist());
+    }
+
+    @ParameterizedTest(name = "{0}까지 정지: {1}")
+    @CsvSource({"2999-01-01, true", "2000-01-01, false"})
+    @DisplayName("이용 정지 기간이 남아 있을 때만 정지 상태로 응답한다")
+    void myInfoSuspended(String until, boolean suspended) throws Exception {
+        // given
+        String username = uniqueUsername();
+        String token = token(signup(username, PASSWORD, username + "@example.com"));
+        suspendUntil(username, until + " 00:00:00");
+
+        // when
+        ResultActions result = call("GET", "/api/members/me", token);
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.noShowCount").value(3))
+                .andExpect(jsonPath("$.suspendedUntil").value(until + "T00:00:00"))
+                .andExpect(jsonPath("$.suspended").value(suspended));
+    }
+
+    @Test
+    @DisplayName("토큰 없이 내 정보를 조회하면 401을 응답한다")
+    void myInfoWithoutToken() throws Exception {
+        // given
+        String noToken = null;
+
+        // when
+        ResultActions result = call("GET", "/api/members/me", noToken);
+
+        // then
+        result.andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
     private ResultActions requestFindId(String email, String phone) throws Exception {
         return mockMvc.perform(
                 json(
@@ -562,8 +588,11 @@ class AuthApiTest {
                                 .formatted(email, phone, newPassword)));
     }
 
-    private void withdraw(String username) {
-        jdbcTemplate.update("update members set status = 'WITHDRAWN' where username = ?", username);
+    private void suspendUntil(String username, String dateTime) {
+        jdbcTemplate.update(
+                "update members set no_show_count = 3, suspended_until = cast(? as timestamp) where username = ?",
+                dateTime,
+                username);
     }
 
     private static String token(ResultActions result) throws Exception {

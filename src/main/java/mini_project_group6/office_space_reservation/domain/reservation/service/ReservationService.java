@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
-import mini_project_group6.office_space_reservation.domain.member.MemberStatus;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationEquipmentResponse;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationResponse;
@@ -320,12 +319,8 @@ public class ReservationService {
         return toResponse(reservation);
     }
 
-    // 회원 상태 및 예약 정지 여부 검증
+    // 예약 정지 여부 검증
     private void validateMember(Member member, LocalDateTime now) {
-
-        if (member.getStatus() != MemberStatus.ACTIVE) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "활성화된 회원만 예약할 수 있습니다.");
-        }
 
         member.resetNoShowIfNeeded(now);
 
