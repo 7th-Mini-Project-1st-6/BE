@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDateTime;
 import java.util.List;
+import mini_project_group6.office_space_reservation.domain.equipment.dto.EquipmentAvailabilityResponse;
 import mini_project_group6.office_space_reservation.domain.equipment.dto.EquipmentResponse;
 import mini_project_group6.office_space_reservation.domain.equipment.service.EquipmentService;
 import org.junit.jupiter.api.DisplayName;
@@ -159,6 +160,51 @@ class EquipmentControllerTest {
         // then
         result.andExpect(status().isNoContent());
         then(equipmentService).should().deleteEquipment(equipmentId);
+    }
+
+    @Test
+    @DisplayName("빈 장비 검색은 시간과 수량을 서비스로 넘기고 남은 수량을 함께 응답한다")
+    void available() throws Exception {
+        // given
+        LocalDateTime startAt = LocalDateTime.of(2026, 12, 19, 10, 0);
+        LocalDateTime endAt = LocalDateTime.of(2026, 12, 19, 11, 0);
+        given(equipmentService.getAvailableEquipment(startAt, endAt, 2))
+                .willReturn(List.of(new EquipmentAvailabilityResponse(1L, "빔프로젝터", 1000L, 3, 2)));
+
+        // when
+        ResultActions result =
+                mockMvc.perform(
+                        get("/api/equipment/available")
+                                .param("startAt", "2026-12-19T10:00:00")
+                                .param("endAt", "2026-12-19T11:00:00")
+                                .param("quantity", "2"));
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(1))
+                .andExpect(jsonPath("$[0].name").value("빔프로젝터"))
+                .andExpect(jsonPath("$[0].pricePer30min").value(1000))
+                .andExpect(jsonPath("$[0].totalQuantity").value(3))
+                .andExpect(jsonPath("$[0].availableQuantity").value(2));
+    }
+
+    @ParameterizedTest
+    @DisplayName("빈 장비 검색에 시간이나 수량이 없으면 400으로 응답한다")
+    @ValueSource(
+            strings = {
+                "endAt=2026-12-19T11:00:00&quantity=1",
+                "startAt=2026-12-19T10:00:00&quantity=1",
+                "startAt=2026-12-19T10:00:00&endAt=2026-12-19T11:00:00"
+            })
+    void availableMissingParam(String query) throws Exception {
+        // given
+        String url = "/api/equipment/available?" + query;
+
+        // when
+        ResultActions result = mockMvc.perform(get(url));
+
+        // then
+        result.andExpect(status().isBadRequest());
     }
 
     private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
