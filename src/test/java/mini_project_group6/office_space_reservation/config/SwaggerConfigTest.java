@@ -1,9 +1,14 @@
 package mini_project_group6.office_space_reservation.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +49,41 @@ class SwaggerConfigTest {
         result.andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("공유오피스 예약 API"))
                 .andExpect(jsonPath("$.paths['/api/equipment'].post.summary").value("장비 등록"));
+    }
+
+    @Test
+    @DisplayName("AI를 뺀 모든 API는 한글 묶음 이름과 한글 제목으로 표시된다")
+    void koreanTagsAndSummaries() throws Exception {
+        // given
+        String url = "/v3/api-docs";
+
+        // when
+        String body = mockMvc.perform(get(url)).andReturn().getResponse().getContentAsString();
+
+        // then
+        Map<String, Map<String, Map<String, Object>>> paths = JsonPath.read(body, "$.paths");
+        List<String> missing = new ArrayList<>();
+        paths.forEach((path, operations) -> {
+            if (path.contains("/ai/")) {
+                return; // AI API는 AI 담당이 따로 관리한다.
+            }
+            operations.forEach((method, operation) -> {
+                Object summary = operation.get("summary");
+                List<?> tags = (List<?>) operation.get("tags");
+                if (!isKorean(summary) || !tags.stream().allMatch(this::isKorean)) {
+                    missing.add(method.toUpperCase() + " " + path);
+                }
+            });
+        });
+        assertThat(missing).isEmpty();
+        assertThat(JsonPath.<String>read(body, "$.paths['/api/rooms/available'].get.summary"))
+                .isEqualTo("빈 회의실 검색");
+        assertThat(JsonPath.<List<String>>read(body, "$.paths['/api/members/me/grade'].patch.tags"))
+                .containsExactly("회원");
+    }
+
+    private boolean isKorean(Object text) {
+        return text instanceof String s && s.matches(".*[가-힣].*");
     }
 
     @Test

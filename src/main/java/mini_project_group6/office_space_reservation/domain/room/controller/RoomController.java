@@ -1,5 +1,7 @@
 package mini_project_group6.office_space_reservation.domain.room.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -13,19 +15,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+@Tag(name = "회의실")
 @RestController
 @RequestMapping("/api/rooms")
 @RequiredArgsConstructor
 public class RoomController {
     private final RoomService roomService;
 
-    // 회의실 등록
+    @Operation(summary = "회의실 등록")
     @PostMapping
     public ResponseEntity<RoomResponse> createRoom(@Valid @RequestBody RoomCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(roomService.createRoom(request));
     }
 
-    // 회의실 수정
+    @Operation(summary = "회의실 수정")
     @PatchMapping("/{roomId}")
     public ResponseEntity<RoomResponse> updateRoom(
             @PathVariable Long roomId, @Valid @RequestBody RoomUpdateRequest request) {
@@ -33,7 +36,7 @@ public class RoomController {
         return ResponseEntity.ok(roomService.updateRoom(roomId, request));
     }
 
-    // 회의실 삭제
+    @Operation(summary = "회의실 삭제", description = "비활성 상태로 바꿔 목록과 검색에서 뺍니다.")
     @DeleteMapping("/{roomId}")
     public ResponseEntity<Void> deleteRoom(@PathVariable Long roomId) {
 
@@ -41,14 +44,17 @@ public class RoomController {
         return ResponseEntity.noContent().build();
     }
 
-    // 회의실 목록 조회
+    @Operation(summary = "회의실 목록 조회", description = "삭제한 회의실은 제외합니다.")
     @GetMapping
     public ResponseEntity<List<RoomResponse>> getRooms() {
 
         return ResponseEntity.ok(roomService.getRooms());
     }
 
-    // 가용 회의실 목록 조회
+    @Operation(
+            summary = "빈 회의실 검색",
+            description =
+                    "startAt부터 endAt까지 확정·입실 예약과 겹치지 않고, 수용 인원이 headCount 이상인 회의실을 조회합니다. 회의실(좌석 제외)은 5시간 이하만 검색됩니다.")
     @GetMapping("/available")
     public ResponseEntity<List<RoomResponse>> getAvailableRooms(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startAt,
