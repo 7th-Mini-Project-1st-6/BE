@@ -21,11 +21,11 @@ import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDto
 import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDtos.MemberStatusDto;
 import mini_project_group6.office_space_reservation.domain.equipment.entity.Equipment;
 import mini_project_group6.office_space_reservation.domain.equipment.repository.EquipmentRepository;
+import mini_project_group6.office_space_reservation.domain.member.Member;
+import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.room.entity.Room;
 import mini_project_group6.office_space_reservation.domain.room.entity.RoomType;
 import mini_project_group6.office_space_reservation.domain.room.repository.RoomRepository;
-import mini_project_group6.office_space_reservation.member.Member;
-import mini_project_group6.office_space_reservation.member.MemberRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

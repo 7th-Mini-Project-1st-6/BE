@@ -35,6 +35,9 @@ import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDto
 import mini_project_group6.office_space_reservation.ai.port.dto.WorkspacePortDtos.PenaltyRecordDto;
 import mini_project_group6.office_space_reservation.domain.equipment.entity.Equipment;
 import mini_project_group6.office_space_reservation.domain.equipment.repository.EquipmentRepository;
+import mini_project_group6.office_space_reservation.domain.member.Member;
+import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
+import mini_project_group6.office_space_reservation.domain.member.MemberStatus;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationResponse;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
@@ -44,9 +47,6 @@ import mini_project_group6.office_space_reservation.domain.reservation.service.R
 import mini_project_group6.office_space_reservation.domain.room.entity.Room;
 import mini_project_group6.office_space_reservation.domain.room.entity.RoomType;
 import mini_project_group6.office_space_reservation.domain.room.repository.RoomRepository;
-import mini_project_group6.office_space_reservation.member.Member;
-import mini_project_group6.office_space_reservation.member.MemberRepository;
-import mini_project_group6.office_space_reservation.member.MemberStatus;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;

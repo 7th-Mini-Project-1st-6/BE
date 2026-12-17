@@ -1,48 +1,21 @@
 package mini_project_group6.office_space_reservation.ai.config;
 
-import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
-import org.springframework.security.config.Customizer;
-import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * 백엔드 Auth(JWT) SecurityFilterChain이 아직 등록되지 않은 환경에서 동작하는 무충돌 임시 Security & CORS 설정.
- * - @ConditionalOnMissingBean(SecurityFilterChain.class) 덕분에 Auth 팀의 실제 SecurityConfig가 합류하면 자동
- * 비활성화됩니다. - SSE 비동기 스트리밍 종료 시 403 오류를 방지하기 위해 DispatcherType.ASYNC를 허용합니다.
+ * 프론트엔드(Next.js, localhost:3000) SSE 연동을 위한 기본 CORS 설정. - SecurityFilterChain은 백엔드 정식
+ * SecurityConfig를 그대로 사용하며, 별도 CorsConfigurationSource가 없을 때만 활성화됩니다.
  */
 @Configuration
 @Profile("!lite")
 public class AiFallbackSecurityConfig {
-
-    @Bean
-    @ConditionalOnMissingBean(SecurityFilterChain.class)
-    public SecurityFilterChain aiFallbackSecurityFilterChain(HttpSecurity http) throws Exception {
-        return http.csrf(AbstractHttpConfigurer::disable)
-                .cors(Customizer.withDefaults())
-                .authorizeHttpRequests(auth ->
-                        auth.dispatcherTypeMatchers(DispatcherType.ASYNC)
-                                .permitAll()
-                                .requestMatchers(
-                                        "/api/v1/ai/**",
-                                        "/api/v1/admin/ai/**",
-                                        "/api/**",
-                                        "/swagger-ui.html",
-                                        "/swagger-ui/**",
-                                        "/v3/api-docs/**")
-                                .permitAll()
-                                .anyRequest()
-                                .permitAll())
-                .build();
-    }
 
     @Bean
     @ConditionalOnMissingBean(CorsConfigurationSource.class)

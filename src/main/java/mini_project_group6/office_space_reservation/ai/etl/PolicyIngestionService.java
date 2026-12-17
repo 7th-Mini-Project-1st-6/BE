@@ -14,13 +14,13 @@ import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 import mini_project_group6.office_space_reservation.ai.config.AiProperties;
 import mini_project_group6.office_space_reservation.ai.config.LiteVectorStoreConfig;
+import mini_project_group6.office_space_reservation.ai.config.PgVectorStoreConfig.PgVectorJdbcHolder;
 import mini_project_group6.office_space_reservation.ai.port.PolicyCategory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.ai.vectorstore.SimpleVectorStore;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.Resource;
@@ -46,12 +46,12 @@ public class PolicyIngestionService {
             VectorStore vectorStore,
             AiProperties aiProperties,
             ResourceLoader resourceLoader,
-            @Autowired(required = false) @Qualifier("pgVectorJdbcTemplate")
-                    JdbcTemplate pgVectorJdbcTemplate) {
+            @Autowired(required = false) PgVectorJdbcHolder pgVectorJdbcHolder) {
         this.vectorStore = vectorStore;
         this.aiProperties = aiProperties;
         this.resourceLoader = resourceLoader;
-        this.pgVectorJdbcTemplate = pgVectorJdbcTemplate;
+        this.pgVectorJdbcTemplate =
+                (pgVectorJdbcHolder != null) ? pgVectorJdbcHolder.jdbcTemplate() : null;
     }
 
     /** 키워드 폴백 검색을 위해 최신 청크 목록을 메모리에 유지합니다. (PGvector 전환 시 pg_trgm/ILIKE로 대체) */
