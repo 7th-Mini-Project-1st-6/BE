@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
@@ -42,6 +43,8 @@ class PaymentApiTest {
     private static final String PASSWORD = "password1234";
     private static final long INITIAL_CREDIT = 15000L;
     private static final long PAYMENT_AMOUNT = 10000L;
+    // 운영정책 기준 시간대
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private String username;
     private String token;
@@ -68,7 +71,7 @@ class PaymentApiTest {
                                 "결제 API 테스트"));
 
         startAt =
-                LocalDateTime.now()
+                LocalDateTime.now(KST)
                         .plusDays(2)
                         .withHour(10)
                         .withMinute(0)

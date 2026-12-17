@@ -36,4 +36,14 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
             WHERE m.noShowResetAt <= :now
             """)
     List<Long> findNoShowResetMemberIds(@Param("now") LocalDateTime now);
+
+    // Pro 이용 기간이 만료된 회원 ID 조회
+    @Query(
+            """
+            SELECT m.memberId FROM Member m
+            WHERE m.grade = :grade
+            AND m.proExpiresAt <= :now
+            """)
+    List<Long> findExpiredProMemberIds(
+            @Param("grade") MemberGrade grade, @Param("now") LocalDateTime now);
 }

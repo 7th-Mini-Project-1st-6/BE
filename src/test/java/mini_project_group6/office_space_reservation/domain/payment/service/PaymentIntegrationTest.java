@@ -3,6 +3,7 @@ package mini_project_group6.office_space_reservation.domain.payment.service;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -63,6 +64,8 @@ class PaymentIntegrationTest {
 
     private static final long INITIAL_CREDIT = 15000L;
     private static final long PAYMENT_AMOUNT = 10000L;
+    // 운영정책 기준 시간대
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final List<Long> memberIds = new ArrayList<>();
     private final List<Long> roomIds = new ArrayList<>();
@@ -80,7 +83,7 @@ class PaymentIntegrationTest {
         room = createRoom();
 
         startAt =
-                LocalDateTime.now()
+                LocalDateTime.now(KST)
                         .plusDays(2)
                         .withHour(10)
                         .withMinute(0)
@@ -455,7 +458,7 @@ class PaymentIntegrationTest {
         assertEquals(MemberGrade.BASIC, reservation.getPlanAtBooking());
 
         // 예약 신청 이후 Pro 회원으로 변경
-        member.changeGrade(MemberGrade.PRO);
+        member.activatePro(LocalDateTime.now(ZoneId.of("Asia/Seoul")));
         memberRepository.saveAndFlush(member);
 
         var payment = paymentService.payReservation(member.getMemberId(), reservation.getId());
@@ -502,7 +505,7 @@ class PaymentIntegrationTest {
 
         reservationIds.add(reservation.getId());
 
-        member.changeGrade(MemberGrade.PRO);
+        member.activatePro(LocalDateTime.now(KST));
         memberRepository.saveAndFlush(member);
 
         assertPaymentRejected(reservation.getId(), INITIAL_CREDIT);

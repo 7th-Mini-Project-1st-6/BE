@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import mini_project_group6.office_space_reservation.domain.member.Member;
@@ -13,6 +14,7 @@ import mini_project_group6.office_space_reservation.domain.member.MemberReposito
 import mini_project_group6.office_space_reservation.domain.payment.entity.PaymentStatus;
 import mini_project_group6.office_space_reservation.domain.payment.repository.PaymentRepository;
 import mini_project_group6.office_space_reservation.domain.payment.service.PaymentService;
+import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
@@ -41,6 +43,8 @@ class ReservationPolicyIntegrationTest {
 
     private static final long INITIAL_CREDIT = 20000L;
     private static final long PAYMENT_AMOUNT = 5000L;
+    // 운영정책 기준 시간대
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @Autowired private EntityManager entityManager;
     @Autowired private ReservationService reservationService;
@@ -73,7 +77,7 @@ class ReservationPolicyIntegrationTest {
                                 List.of(),
                                 "예약 정책 통합 테스트"));
 
-        startAt = LocalDate.now().plusDays(4).atTime(10, 0);
+        startAt = LocalDate.now(KST).plusDays(4).atTime(10, 0);
     }
 
     // 결제 및 예약 확정
@@ -185,9 +189,9 @@ class ReservationPolicyIntegrationTest {
         Reservation reservation = reservationRepository.findById(reservationId).orElseThrow();
 
         // 시작까지 12시간 남은 상황 구성
-        ReflectionTestUtils.setField(reservation, "startAt", LocalDateTime.now().plusHours(12));
+        ReflectionTestUtils.setField(reservation, "startAt", LocalDateTime.now(KST).plusHours(12));
 
-        ReflectionTestUtils.setField(reservation, "endAt", LocalDateTime.now().plusHours(13));
+        ReflectionTestUtils.setField(reservation, "endAt", LocalDateTime.now(KST).plusHours(13));
 
         reservationRepository.flush();
 
@@ -209,7 +213,7 @@ class ReservationPolicyIntegrationTest {
         ResponseStatusException exception =
                 assertThrows(
                         ResponseStatusException.class,
-                        () -> updateSchedule(reservationId, LocalDateTime.now().plusHours(12)));
+                        () -> updateSchedule(reservationId, LocalDateTime.now(KST).plusHours(12)));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
         assertEquals("기존 예약과 변경 후 예약 모두 시작까지 24시간 이상 남아 있어야 합니다.", exception.getReason());
@@ -253,7 +257,7 @@ class ReservationPolicyIntegrationTest {
 
         // 가장 이른 시작 시각까지 12시간 남은 상황 구성
         ReflectionTestUtils.setField(
-                reservation, "earliestStartAt", LocalDateTime.now().plusHours(12));
+                reservation, "earliestStartAt", LocalDateTime.now(KST).plusHours(12));
 
         reservationRepository.flush();
         entityManager.clear();
@@ -290,7 +294,7 @@ class ReservationPolicyIntegrationTest {
                                 List.of(),
                                 "Pro 무료 좌석 테스트"));
 
-        member.changeGrade(MemberGrade.PRO);
+        member.activatePro(LocalDateTime.now(ZoneId.of("Asia/Seoul")).minusDays(31));
 
         Reservation reservation =
                 new Reservation(
@@ -303,11 +307,12 @@ class ReservationPolicyIntegrationTest {
                         MemberGrade.PRO,
                         0L);
 
-        reservation.confirm(LocalDateTime.now());
+        reservation.confirm(member.getProStartedAt().plusDays(1));
         reservationRepository.saveAndFlush(reservation);
 
         // Pro 이용 종료 상황 구성
-        member.changeGrade(MemberGrade.BASIC);
+        member.expireProIfNeeded(LocalDateTime.now(ZoneId.of("Asia/Seoul")));
+
         memberRepository.flush();
 
         ResponseStatusException exception =
@@ -335,7 +340,7 @@ class ReservationPolicyIntegrationTest {
                                 List.of(),
                                 "Pro 무료 좌석 취소 테스트"));
 
-        member.changeGrade(MemberGrade.PRO);
+        member.activatePro(LocalDateTime.now(ZoneId.of("Asia/Seoul")).minusDays(31));
 
         Reservation reservation =
                 new Reservation(
@@ -348,7 +353,7 @@ class ReservationPolicyIntegrationTest {
                         MemberGrade.PRO,
                         0L);
 
-        reservation.confirm(LocalDateTime.now());
+        reservation.confirm(LocalDateTime.now(KST));
         reservationRepository.saveAndFlush(reservation);
 
         member.changeGrade(MemberGrade.BASIC);
@@ -364,5 +369,95 @@ class ReservationPolicyIntegrationTest {
         assertEquals(INITIAL_CREDIT, getCreditBalance());
 
         assertTrue(paymentRepository.findAllByReservation_Id(saved.getId()).isEmpty());
+    }
+
+    // 스케줄러 실행 전 만료된 Pro 회원에게 Basic 좌석 요금 적용
+    @Test
+    void expiredProMemberPaysBasicSeatPrice() {
+
+        member.activatePro(LocalDateTime.now(KST).minusDays(31));
+
+        memberRepository.flush();
+
+        assertEquals(MemberGrade.PRO, member.getGrade());
+
+        Room seat =
+                roomRepository.saveAndFlush(
+                        new Room(
+                                "expired-pro-seat-" + UUID.randomUUID(),
+                                1,
+                                RoomType.SEAT,
+                                1,
+                                750L,
+                                List.of(),
+                                "Pro 만료 좌석 테스트"));
+
+        ReservationCreateRequest request = new ReservationCreateRequest();
+
+        ReflectionTestUtils.setField(request, "roomId", seat.getId());
+        ReflectionTestUtils.setField(request, "title", "만료 후 좌석 예약");
+        ReflectionTestUtils.setField(request, "attendeeCount", 1);
+        ReflectionTestUtils.setField(request, "startAt", startAt);
+        ReflectionTestUtils.setField(request, "endAt", startAt.plusHours(1));
+
+        var response = reservationService.createReservation(member.getMemberId(), request);
+
+        Reservation saved = reservationRepository.findById(response.getId()).orElseThrow();
+
+        assertEquals(MemberGrade.BASIC, saved.getPlanAtBooking());
+        assertEquals(1500L, saved.getTotalAmount());
+
+        assertEquals(ReservationStatus.PENDING_PAYMENT, saved.getStatus());
+    }
+
+    // Pro 재가입 이후에도 이전 이용 기간의 무료 예약 변경 제한
+    @Test
+    void renewedProCannotUpdatePreviousFreeReservation() {
+
+        LocalDateTime now = LocalDateTime.now(KST);
+
+        member.activatePro(now.minusDays(31));
+
+        Room seat =
+                roomRepository.saveAndFlush(
+                        new Room(
+                                "renewed-pro-seat-" + UUID.randomUUID(),
+                                1,
+                                RoomType.SEAT,
+                                1,
+                                750L,
+                                List.of(),
+                                "Pro 재가입 예약 테스트"));
+
+        Reservation reservation =
+                new Reservation(
+                        member,
+                        seat,
+                        "이전 Pro 무료 예약",
+                        1,
+                        startAt,
+                        startAt.plusHours(1),
+                        MemberGrade.PRO,
+                        0L);
+
+        reservation.confirm(member.getProStartedAt().plusDays(1));
+
+        reservationRepository.saveAndFlush(reservation);
+
+        member.expireProIfNeeded(now);
+        member.activatePro(now);
+
+        memberRepository.flush();
+
+        assertTrue(member.isProActive(now));
+
+        ResponseStatusException exception =
+                assertThrows(
+                        ResponseStatusException.class,
+                        () -> updateSchedule(reservation.getId(), startAt.plusDays(1)));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+
+        assertEquals("Pro 이용 기간이 종료된 무료 좌석 예약은 변경할 수 없습니다. 취소만 가능합니다.", exception.getReason());
     }
 }
