@@ -132,8 +132,6 @@ public void example(@AuthenticationPrincipal CustomUserDetails user) {
 | 로그인이 필요한 API를 토큰 없이 호출 | 401 `UNAUTHORIZED` |
 | 로그인했지만 권한이 없음 | 403 `FORBIDDEN` |
 
-> **현재 상태**: 개발을 위해 `SecurityConfig`에서 모든 API를 임시로 열어 두었다. 그래서 403은 나오지 않고, 토큰 없이 호출하면 로그인을 직접 확인하는 예약 API만 401을 응답한다. 배포하기 전에 권한 규칙을 되돌려야 한다.
-
 ## 4. 로그아웃과 만료
 
 - 로그아웃 API는 없다. 클라이언트가 저장한 토큰을 지우면 된다. 지운 토큰도 만료될 때까지는 유효하다.

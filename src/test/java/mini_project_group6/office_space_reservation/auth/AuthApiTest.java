@@ -17,7 +17,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -282,9 +281,14 @@ class AuthApiTest {
 
     @ParameterizedTest(name = "{0} {1}: 비로그인 {2}, 회원 {3}, 관리자 {4}")
     @CsvSource({
-        "GET,    /api/rooms,               401, 200, 200",
-        "GET,    /api/equipment,           401, 200, 200",
-        "GET,    /api/reservations,        401, 200, 200",
+        "GET,    /api/rooms,                          200, 200, 200",
+        "GET,    /api/equipment,                      200, 200, 200",
+        "GET,    /api/rooms/available,                400, 400, 400",
+        "GET,    /api/reservations,                   401, 200, 200",
+        "GET,    /api/reservations/999999/payments,   401, 404, 404",
+        "GET,    /api/members/me,                     401, 200, 200",
+        "PATCH,  /api/members/me/grade,               401, 400, 400",
+        "POST,   /api/v1/ai/chat,                     401, 400, 400",
         "POST,   /api/rooms,               401, 403, 400",
         "PATCH,  /api/rooms/999999,        401, 403, 404",
         "DELETE, /api/rooms/999999,        401, 403, 404",
@@ -296,7 +300,6 @@ class AuthApiTest {
         "GET,    /unknown,                 401, 404, 404",
     })
     @DisplayName("API마다 로그인 여부와 역할에 맞게 접근을 제한한다")
-    @Disabled("임시로 모든 API를 열어 둔 상태. SecurityConfig의 권한 규칙을 되돌리면 다시 켠다.")
     void access(String method, String url, int anonymous, int member, int admin) throws Exception {
         // given
         String username = uniqueUsername();
@@ -311,10 +314,12 @@ class AuthApiTest {
         ResultActions adminResult = call(method, url, adminToken);
 
         // then
-        anonymousResult
-                .andExpect(status().is(anonymous))
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
-                .andExpect(jsonPath("$.errors").isArray());
+        anonymousResult.andExpect(status().is(anonymous));
+        if (anonymous == 401) {
+            anonymousResult
+                    .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                    .andExpect(jsonPath("$.errors").isArray());
+        }
         memberResult.andExpect(status().is(member));
         if (member == 403) {
             memberResult
@@ -382,7 +387,6 @@ class AuthApiTest {
 
     @Test
     @DisplayName("로그인한 뒤 역할이 바뀌면 다시 로그인하지 않아도 바로 반영된다")
-    @Disabled("임시로 모든 API를 열어 둔 상태. SecurityConfig의 권한 규칙을 되돌리면 다시 켠다.")
     void roleChangedAfterLogin() throws Exception {
         // given
         String username = uniqueUsername();

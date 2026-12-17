@@ -178,12 +178,66 @@ class MemberApiTest {
                 .andExpect(jsonPath("$.grade").value("BASIC"));
     }
 
+    @Test
+    @DisplayName("회원은 자기 정보만 조회하고 수정할 수 있다")
+    void onlyOwnInfo() throws Exception {
+        // given
+        String usernameA = uniqueUsername();
+        String usernameB = uniqueUsername();
+        String tokenA = signupAndGetToken(usernameA);
+        String tokenB = signupAndGetToken(usernameB);
+
+        // when
+        ResultActions updateA =
+                mockMvc.perform(
+                        patch("/api/members/me")
+                                .header("Authorization", "Bearer " + tokenA)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"nickname\": \"에이\"}"));
+        ResultActions infoA =
+                mockMvc.perform(get("/api/members/me").header("Authorization", "Bearer " + tokenA));
+        ResultActions infoB =
+                mockMvc.perform(get("/api/members/me").header("Authorization", "Bearer " + tokenB));
+
+        // then
+        updateA.andExpect(status().isOk()).andExpect(jsonPath("$.username").value(usernameA));
+        infoA.andExpect(jsonPath("$.username").value(usernameA))
+                .andExpect(jsonPath("$.nickname").value("에이"));
+        infoB.andExpect(jsonPath("$.username").value(usernameB))
+                .andExpect(jsonPath("$.nickname").isEmpty());
+    }
+
+    @Test
+    @DisplayName("로그인하지 않으면 내 정보를 조회하거나 수정할 수 없다")
+    void myInfoWithoutLogin() throws Exception {
+        // given
+        String body = "{\"nickname\": \"익명\"}";
+
+        // when
+        ResultActions info = mockMvc.perform(get("/api/members/me"));
+        ResultActions update =
+                mockMvc.perform(
+                        patch("/api/members/me")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body));
+        ResultActions grade = changeGrade(null, "{\"grade\": \"PRO\"}");
+
+        // then
+        info.andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        update.andExpect(status().isUnauthorized());
+        grade.andExpect(status().isUnauthorized());
+    }
+
     private ResultActions changeGrade(String token, String body) throws Exception {
-        return mockMvc.perform(
+        var request =
                 patch("/api/members/me/grade")
-                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body));
+                        .content(body);
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        return mockMvc.perform(request);
     }
 
     private String signupAndGetToken(String username) throws Exception {
