@@ -2,7 +2,9 @@ package mini_project_group6.office_space_reservation.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,9 +22,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -545,6 +549,45 @@ class AuthApiTest {
             result.andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("newPassword"));
         }
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"http://localhost:3000", "http://127.0.0.1:3000"})
+    @DisplayName("허용한 프론트 주소의 사전 요청이면 200과 CORS 허용 헤더를 응답한다")
+    void corsAllowedOrigin(String origin) throws Exception {
+        // given: 허용한 프론트 주소
+
+        // when
+        ResultActions result = preflight(origin);
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin));
+    }
+
+    @Test
+    @DisplayName("허용하지 않은 주소의 사전 요청이면 403을 응답하고 CORS 허용 헤더를 보내지 않는다")
+    void corsDisallowedOrigin() throws Exception {
+        // given
+        String origin = "http://evil.com";
+
+        // when
+        ResultActions result = preflight(origin);
+
+        // then
+        result.andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+    }
+
+    // 브라우저가 실제 요청 전에 보내는 사전 요청(preflight)
+    private ResultActions preflight(String origin) throws Exception {
+        return mockMvc.perform(
+                options("/api/reservations")
+                        .header(HttpHeaders.ORIGIN, origin)
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                        .header(
+                                HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS,
+                                "authorization,content-type"));
     }
 
     private ResultActions requestFindId(String email, String phone) throws Exception {

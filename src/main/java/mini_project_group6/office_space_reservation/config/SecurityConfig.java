@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import mini_project_group6.office_space_reservation.auth.AuthProperties;
@@ -41,6 +42,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
@@ -63,6 +66,8 @@ public class SecurityConfig {
                 (request, response, e) -> write(response, jsonMapper, ErrorCode.FORBIDDEN);
 
         return http
+                // CORS: 허용한 프론트 주소에서 온 브라우저 요청만 받는다.
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 // CSRF 방어: 브라우저가 자동으로 보내는 쿠키를 쓰지 않고 토큰을 헤더로 받으므로 끈다.
                 .csrf(AbstractHttpConfigurer::disable)
                 // 기본 로그아웃(/logout): 세션을 지우는 기능이라 세션이 없는 JWT 방식에서는 끈다.
@@ -113,6 +118,20 @@ public class SecurityConfig {
                 .exceptionHandling(e ->
                         e.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
                 .build();
+    }
+
+    // 브라우저에서 API를 호출할 수 있는 프론트 주소. 주소가 늘어나면 여기에 추가한다.
+    @Bean
+    public UrlBasedCorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOrigins(List.of("http://localhost:3000", "http://127.0.0.1:3000"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("*"));
+        config.setMaxAge(3600L);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+        return source;
     }
 
     @Bean
