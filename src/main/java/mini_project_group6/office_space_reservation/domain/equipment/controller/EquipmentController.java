@@ -1,6 +1,7 @@
 package mini_project_group6.office_space_reservation.domain.equipment.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -46,6 +47,7 @@ public class EquipmentController {
         return ResponseEntity.noContent().build();
     }
 
+    @SecurityRequirements // 로그인 없이 쓸 수 있어 Swagger에서 토큰 없이 호출한다.
     @Operation(summary = "장비 목록 조회", description = "삭제한 장비는 제외합니다.")
     @GetMapping
     public ResponseEntity<List<EquipmentResponse>> getEquipmentList() {

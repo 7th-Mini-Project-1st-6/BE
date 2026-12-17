@@ -1,6 +1,7 @@
 package mini_project_group6.office_space_reservation.domain.room.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDateTime;
@@ -44,6 +45,7 @@ public class RoomController {
         return ResponseEntity.noContent().build();
     }
 
+    @SecurityRequirements // 로그인 없이 쓸 수 있어 Swagger에서 토큰 없이 호출한다.
     @Operation(summary = "회의실 목록 조회", description = "삭제한 회의실은 제외합니다.")
     @GetMapping
     public ResponseEntity<List<RoomResponse>> getRooms() {
@@ -51,6 +53,7 @@ public class RoomController {
         return ResponseEntity.ok(roomService.getRooms());
     }
 
+    @SecurityRequirements // 로그인 없이 쓸 수 있어 Swagger에서 토큰 없이 호출한다.
     @Operation(
             summary = "빈 회의실 검색",
             description =
