@@ -86,6 +86,16 @@ class AiInputGuardrailTest {
         assertThat(latePenalty.categoryHint()).isEqualTo(PolicyCategory.PENALTY);
         assertThat(latePenalty.matchedCategories()).containsExactly(PolicyCategory.PENALTY);
 
+        RouteDecision bookingChange = router.route("예약 변경 가능해?");
+        assertThat(bookingChange.routeType()).isEqualTo(RouteType.PREFETCH);
+        assertThat(bookingChange.categoryHint()).isEqualTo(PolicyCategory.BOOKING);
+        assertThat(bookingChange.matchedCategories()).containsExactly(PolicyCategory.BOOKING);
+
+        RouteDecision passwordChange = router.route("비밀번호 변경 어떻게 해?");
+        assertThat(passwordChange.routeType()).isEqualTo(RouteType.AGENTIC_TOOL);
+        assertThat(passwordChange.categoryHint()).isEqualTo(PolicyCategory.ALL);
+        assertThat(passwordChange.matchedCategories()).isEmpty();
+
         // 2-인자 생성자 하위 호환성 확인
         RouteDecision legacy = new RouteDecision(RouteType.PREFETCH, PolicyCategory.PENALTY);
         assertThat(legacy.matchedCategories()).containsExactly(PolicyCategory.PENALTY);

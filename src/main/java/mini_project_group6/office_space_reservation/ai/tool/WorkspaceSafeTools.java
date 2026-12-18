@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +55,11 @@ public class WorkspaceSafeTools {
     private static final DateTimeFormatter SUMMARY_DATE_FMT =
             DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN);
     private static final DateTimeFormatter SUMMARY_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final LocalTime OPEN_TIME = LocalTime.of(9, 0);
+    private static final LocalTime CLOSE_TIME = LocalTime.of(21, 0);
+    private static final int MAX_ADVANCE_DAYS = 14;
+    private static final long MAX_ROOM_OR_EQUIPMENT_MINUTES = 300L;
 
     private final MemberStatusPort memberStatusPort;
     private final ResourceQueryPort resourceQueryPort;
@@ -155,9 +161,12 @@ public class WorkspaceSafeTools {
         return preview;
     }
 
-    @Tool(description = "[1단계] 예약 임시 확인 토큰 발급(미확정). 안내 후 동의 시 다음 턴에 confirmAction 호출.")
+    @Tool(
+            description =
+                    "[1단계] 단일 공간 1건 예약 임시 확인 토큰 발급(미확정). 같은 시간대에 2개 이상의 공간(좌석·회의실)을 동시에 예약하는 요청에는 절대 호출하지 마세요. 안내 후 동의 시 다음 턴에 confirmAction 호출.")
     public Object prepareBooking(
-            @ToolParam(description = "자원 목록(resourceId, quantity)") List<BookingItemRequest> items,
+            @ToolParam(description = "단일 공간 1건(필요 시 공용 장비 추가 가능) 자원 목록(resourceId, quantity)")
+                    List<BookingItemRequest> items,
             @ToolParam(description = "YYYY-MM-DDTHH:mm") String startAt,
             @ToolParam(description = "YYYY-MM-DDTHH:mm") String endAt,
             ToolContext toolContext) {
@@ -186,9 +195,22 @@ public class WorkspaceSafeTools {
         AiTraceContext trace = trace(toolContext);
         LocalDateTime startDateTime = LocalDateTime.parse(startAt);
         LocalDateTime endDateTime = LocalDateTime.parse(endAt);
+        Map<Long, AvailableResourceDto> resourceMap = lookupResourceMap(startDateTime, endDateTime);
+        if (countRequestedSpaces(items, resourceMap) > 1) {
+            record(toolContext, "prepareBooking", start, false, "CONCURRENT_BOOKING_NOT_ALLOWED");
+            return new ActionErrorDto(
+                    false,
+                    "CONCURRENT_BOOKING_NOT_ALLOWED",
+                    "이용 시간이 겹치는 예약은 동시에 1건만 가능합니다. 예약할 공간 1개만 선택해 주세요.");
+        }
+        String timeError = validateBookingTime(items, startDateTime, endDateTime, resourceMap);
+        if (timeError != null) {
+            record(toolContext, "prepareBooking", start, false, "INVALID_BOOKING_TIME");
+            return new ActionErrorDto(false, "INVALID_BOOKING_TIME", timeError);
+        }
         CreateBookingCommand cmd =
                 new CreateBookingCommand(null, items, startDateTime, endDateTime, null);
-        String summary = buildBookingSummary(items, startDateTime, endDateTime);
+        String summary = buildBookingSummary(items, startDateTime, endDateTime, resourceMap);
         String convId =
                 (trace != null && trace.getConversationId() != null)
                         ? trace.getConversationId()
@@ -322,9 +344,8 @@ public class WorkspaceSafeTools {
         }
     }
 
-    private String buildBookingSummary(
-            List<BookingItemRequest> items, LocalDateTime startAt, LocalDateTime endAt) {
-        Map<Long, AvailableResourceDto> resourceMap = Map.of();
+    private Map<Long, AvailableResourceDto> lookupResourceMap(
+            LocalDateTime startAt, LocalDateTime endAt) {
         try {
             List<AvailableResourceDto> available =
                     resourceQueryPort.findAvailableResources(
@@ -333,17 +354,79 @@ public class WorkspaceSafeTools {
                             endAt.toLocalTime(),
                             null);
             if (available != null) {
-                resourceMap =
-                        available.stream()
-                                .collect(
-                                        Collectors.toMap(
-                                                AvailableResourceDto::resourceId,
-                                                Function.identity(),
-                                                (first, second) -> first));
+                return available.stream()
+                        .collect(
+                                Collectors.toMap(
+                                        AvailableResourceDto::resourceId,
+                                        Function.identity(),
+                                        (first, second) -> first));
             }
         } catch (Exception ignored) {
             // 자원 조회 실패 시 기본 ID 표기로 안전하게 폴백
         }
+        return Map.of();
+    }
+
+    private int countRequestedSpaces(
+            List<BookingItemRequest> items, Map<Long, AvailableResourceDto> resourceMap) {
+        int spaceCount = 0;
+        for (BookingItemRequest item : items) {
+            AvailableResourceDto res = resourceMap.get(item.resourceId());
+            if (res == null || res.type() != ResourceType.EQUIPMENT) {
+                spaceCount += Math.max(1, item.quantity());
+            }
+        }
+        return spaceCount;
+    }
+
+    private String validateBookingTime(
+            List<BookingItemRequest> items,
+            LocalDateTime startAt,
+            LocalDateTime endAt,
+            Map<Long, AvailableResourceDto> resourceMap) {
+        LocalDateTime now = LocalDateTime.now(KST);
+        if (!startAt.isAfter(now)) {
+            return "이미 시작한 시간대는 예약할 수 없습니다.";
+        }
+        if (!startAt.toLocalDate().equals(endAt.toLocalDate())
+                || startAt.toLocalTime().isBefore(OPEN_TIME)
+                || endAt.toLocalTime().isAfter(CLOSE_TIME)) {
+            return "예약은 당일 운영시간(09:00~21:00) 내에서만 가능합니다.";
+        }
+        long minutes = Duration.between(startAt, endAt).toMinutes();
+        boolean validUnit =
+                endAt.isAfter(startAt)
+                        && minutes >= 30
+                        && (startAt.getMinute() == 0 || startAt.getMinute() == 30)
+                        && (endAt.getMinute() == 0 || endAt.getMinute() == 30)
+                        && startAt.getSecond() == 0
+                        && startAt.getNano() == 0
+                        && endAt.getSecond() == 0
+                        && endAt.getNano() == 0;
+        if (!validUnit) {
+            return "예약은 30분 단위로 최소 30분 이상 신청해야 합니다.";
+        }
+        if (startAt.toLocalDate().isAfter(now.toLocalDate().plusDays(MAX_ADVANCE_DAYS))) {
+            return "예약은 이용일 기준 최대 14일 전부터 신청할 수 있습니다.";
+        }
+        if (minutes > MAX_ROOM_OR_EQUIPMENT_MINUTES) {
+            for (BookingItemRequest item : items) {
+                AvailableResourceDto res = resourceMap.get(item.resourceId());
+                if (res != null
+                        && (res.type() == ResourceType.ROOM
+                                || res.type() == ResourceType.EQUIPMENT)) {
+                    return "회의실과 공용 장비는 1회 최대 5시간까지 예약할 수 있습니다.";
+                }
+            }
+        }
+        return null;
+    }
+
+    private String buildBookingSummary(
+            List<BookingItemRequest> items,
+            LocalDateTime startAt,
+            LocalDateTime endAt,
+            Map<Long, AvailableResourceDto> resourceMap) {
 
         long minutes = Duration.between(startAt, endAt).toMinutes();
         boolean allFound = true;
