@@ -109,6 +109,15 @@ public class RoomService {
         return roomRepository.findAllByIsActiveTrue().stream().map(this::toResponse).toList();
     }
 
+    // 공간 상세 조회
+    @Transactional(readOnly = true)
+    public RoomResponse getRoom(Long roomId) {
+
+        Room room = findActiveRoom(roomId);
+
+        return toResponse(room);
+    }
+
     // 회의실 목록 페이징 조회
     @Transactional(readOnly = true)
     public RoomPageResponse getRooms(int page, int size) {

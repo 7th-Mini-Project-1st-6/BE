@@ -123,6 +123,21 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             @Param("endAt") LocalDateTime endAt,
             @Param("statuses") List<ReservationStatus> statuses);
 
+    // 특정 공간의 조회 기간과 겹치는 예약 목록
+    @Query(
+            """
+            SELECT r FROM Reservation r
+            WHERE r.room.id = :roomId
+            AND r.status IN :statuses
+            AND r.startAt < :endAt
+            AND r.endAt > :startAt
+            """)
+    List<Reservation> findOverlappingRoomReservations(
+            @Param("roomId") Long roomId,
+            @Param("startAt") LocalDateTime startAt,
+            @Param("endAt") LocalDateTime endAt,
+            @Param("statuses") Collection<ReservationStatus> statuses);
+
     // 노쇼 처리 대상 조회
     @Query(
             """
