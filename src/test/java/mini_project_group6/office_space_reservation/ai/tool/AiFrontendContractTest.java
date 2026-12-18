@@ -107,6 +107,26 @@ class AiFrontendContractTest {
     }
 
     @Test
+    void prepareBooking_blocksSuspendedUserWithoutCreatingAction() {
+        LocalDate targetDate = LocalDate.now(KST).plusDays(3);
+        try (AiTraceContext trace = AiTraceContext.start(3L, "3:conv-susp-block")) {
+            Object raw =
+                    safeTools.prepareBooking(
+                            List.of(new BookingItemRequest(201L, 1)),
+                            targetDate + "T14:00",
+                            targetDate + "T16:00",
+                            toolContext(3L, trace));
+
+            assertThat(raw).isInstanceOf(ActionErrorDto.class);
+            ActionErrorDto err = (ActionErrorDto) raw;
+            assertThat(err.success()).isFalse();
+            assertThat(err.errorCode()).isEqualTo("FORBIDDEN");
+            assertThat(err.message()).contains("이용 정지");
+            assertThat(trace.getPreparedAction()).isNull();
+        }
+    }
+
+    @Test
     void prepareCancel_emitsCancelBookingWithInstructionAndKoreanSummary() {
         try (AiTraceContext trace = AiTraceContext.start(1L, "1:conv-cancel")) {
             ToolContext ctx = toolContext(1L, trace);
@@ -185,21 +205,21 @@ class AiFrontendContractTest {
         assertThat(guest.success()).isFalse();
         assertThat(guest.errorCode()).isEqualTo("FORBIDDEN");
 
-        // 3) 정지된 회원(userId=3) 예약 확정 실패 -> RESERVATION_FAILED
+        // 3) 예약 생성 규칙 위반(장비 단독 대여) 확정 실패 -> RESERVATION_FAILED
         LocalDate targetDate = LocalDate.now(KST).plusDays(3);
-        String suspendedToken;
-        try (AiTraceContext trace = AiTraceContext.start(3L, "3:conv-susp")) {
+        String equipmentOnlyToken;
+        try (AiTraceContext trace = AiTraceContext.start(1L, "1:conv-eq-only")) {
             PreparedActionDto prepared =
                     (PreparedActionDto)
                             safeTools.prepareBooking(
-                                    List.of(new BookingItemRequest(201L, 1)),
+                                    List.of(new BookingItemRequest(301L, 1)),
                                     targetDate + "T14:00",
                                     targetDate + "T16:00",
-                                    toolContext(3L, trace));
-            suspendedToken = prepared.confirmationToken();
+                                    toolContext(1L, trace));
+            equipmentOnlyToken = prepared.confirmationToken();
         }
         ConfirmActionResponse failedBooking =
-                safeTools.confirmDirect(3L, "3:conv-susp", suspendedToken);
+                safeTools.confirmDirect(1L, "1:conv-eq-only", equipmentOnlyToken);
         assertThat(failedBooking.success()).isFalse();
         assertThat(failedBooking.errorCode()).isEqualTo("RESERVATION_FAILED");
 

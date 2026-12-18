@@ -5,9 +5,16 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +36,12 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class PolicySearchService {
 
-    public static final String NO_POLICY_FOUND = "NO_POLICY_FOUND: 등록된 운영 정책에서 확인할 수 없습니다.";
+    public static final String NO_POLICY_FOUND =
+            "검색된 관련 운영 규정이 없습니다. 추측하지 말고 '등록된 운영 정책에서 확인할 수 없습니다.'라고 안내하세요.";
+
+    private static final int TWO_CATEGORY_TOP_K = 3;
+    private static final int MULTI_CATEGORY_TOP_K = 2;
+    private static final int MAX_MULTI_CATEGORY_CHUNKS = 8;
 
     private final VectorStore vectorStore;
     private final PolicyIngestionService ingestionService;
@@ -70,9 +82,158 @@ public class PolicySearchService {
         return executeStructuredSearch(rawQuery, category, 3, true, false, trace);
     }
 
-    /** V3 고속 검색: V2 캐시 + topK=3 + 2차 폴백 시 임베딩 API를 다시 부르지 않고 0ms 로컬 키워드 폴백만 수행. */
+    /** V3 고속 검색: V2 캐시 + 다중 카테고리(ALL) topK=5 / 단일 카테고리 topK=3 + 0ms 로컬 키워드 폴백. */
     public String searchV3(String rawQuery, PolicyCategory category, AiTraceContext trace) {
-        return executeStructuredSearch(rawQuery, category, 3, true, true, trace);
+        int topK = (category == null || category == PolicyCategory.ALL) ? 5 : 3;
+        return executeStructuredSearch(rawQuery, category, topK, true, true, trace);
+    }
+
+    /**
+     * 초복합 질문용 다중 카테고리 병렬 분할 검색 (Java 21 Virtual Thread). - 2개 이상 카테고리가 감지되면 카테고리별 힌트 키워드를 덧붙여
+     * topK=2로 병렬 검색하고, 중복 제거 후 최대 8개 청크를 병합합니다. - 단일 카테고리 이하는 기존 searchV3 경로를 그대로 유지합니다.
+     */
+    public String searchMultiCategory(
+            String rawQuery, List<PolicyCategory> categories, AiTraceContext trace) {
+        List<PolicyCategory> effectiveCategories =
+                (categories == null)
+                        ? List.of()
+                        : categories.stream()
+                                .filter(c -> c != null && c != PolicyCategory.ALL)
+                                .distinct()
+                                .toList();
+
+        if (effectiveCategories.isEmpty()) {
+            return searchV3(rawQuery, PolicyCategory.ALL, trace);
+        }
+        if (effectiveCategories.size() == 1) {
+            return searchV3(rawQuery, effectiveCategories.get(0), trace);
+        }
+
+        long start = System.currentTimeMillis();
+        String query = normalizeQuery(rawQuery);
+        String sortedCatKey =
+                effectiveCategories.stream()
+                        .map(Enum::name)
+                        .sorted()
+                        .collect(Collectors.joining("+"));
+        String cacheKey = "MULTI:" + sortedCatKey + "::" + query;
+
+        CachedSearchResult hit = positiveCache.getIfPresent(cacheKey);
+        if (hit != null) {
+            long elapsed = System.currentTimeMillis() - start;
+            if (trace != null) {
+                trace.recordRagSearch(
+                        query, sortedCatKey, true, hit.fallbackUsed(), elapsed, hit.sections());
+            }
+            return hit.formattedContent();
+        }
+        if (Boolean.TRUE.equals(negativeCache.getIfPresent(cacheKey))) {
+            long elapsed = System.currentTimeMillis() - start;
+            if (trace != null) {
+                trace.recordRagSearch(query, sortedCatKey, true, true, elapsed, List.of());
+            }
+            return NO_POLICY_FOUND;
+        }
+
+        record CategorySliceResult(List<Document> docs, boolean fallbackUsed) {}
+
+        List<Document> mergedDocs = new ArrayList<>();
+        Set<String> seenIds = new HashSet<>();
+        Set<Integer> seenTextHashes = new HashSet<>();
+        boolean anyFallbackUsed = false;
+
+        int perCategoryTopK =
+                (effectiveCategories.size() == 2) ? TWO_CATEGORY_TOP_K : MULTI_CATEGORY_TOP_K;
+
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<CategorySliceResult>> futures = new ArrayList<>();
+            for (PolicyCategory cat : effectiveCategories) {
+                futures.add(
+                        executor.submit(() -> {
+                            String hintedQuery = query + categoryHintSuffix(cat);
+                            SearchRequest req =
+                                    SearchRequest.builder()
+                                            .query(hintedQuery)
+                                            .topK(perCategoryTopK)
+                                            .similarityThreshold(0.45)
+                                            .filterExpression("category == '" + cat.name() + "'")
+                                            .build();
+                            List<Document> docs = safeSearch(req);
+                            boolean fallback = false;
+                            if (docs.isEmpty()) {
+                                fallback = true;
+                                docs = keywordFallbackSearch(hintedQuery, perCategoryTopK);
+                            }
+                            return new CategorySliceResult(docs, fallback);
+                        }));
+            }
+
+            for (Future<CategorySliceResult> future : futures) {
+                try {
+                    CategorySliceResult slice = future.get();
+                    if (slice.fallbackUsed()) {
+                        anyFallbackUsed = true;
+                    }
+                    for (Document doc : slice.docs()) {
+                        if (mergedDocs.size() >= MAX_MULTI_CATEGORY_CHUNKS) {
+                            break;
+                        }
+                        if (isUniqueDocument(doc, seenIds, seenTextHashes)) {
+                            mergedDocs.add(doc);
+                        }
+                    }
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    log.warn("[RAG_MULTI] Interrupted while awaiting category search", ie);
+                } catch (ExecutionException ee) {
+                    log.warn(
+                            "[RAG_MULTI] Category search task failed: {}",
+                            ee.getCause() != null ? ee.getCause().getMessage() : ee.getMessage());
+                }
+            }
+        }
+
+        long elapsed = System.currentTimeMillis() - start;
+        List<String> sections = extractSections(mergedDocs);
+        if (trace != null) {
+            trace.recordRagSearch(query, sortedCatKey, false, anyFallbackUsed, elapsed, sections);
+        }
+
+        if (mergedDocs.isEmpty()) {
+            negativeCache.put(cacheKey, Boolean.TRUE);
+            return NO_POLICY_FOUND;
+        }
+
+        String formatted =
+                mergedDocs.stream()
+                        .map(Document::getText)
+                        .collect(Collectors.joining("\n\n---\n\n"));
+        positiveCache.put(cacheKey, new CachedSearchResult(formatted, sections, anyFallbackUsed));
+        return formatted;
+    }
+
+    private boolean isUniqueDocument(
+            Document doc, Set<String> seenIds, Set<Integer> seenTextHashes) {
+        if (doc == null) {
+            return false;
+        }
+        String id = doc.getId();
+        if (id != null && !id.isBlank() && !seenIds.add(id)) {
+            return false;
+        }
+        String text = doc.getText();
+        int textHash = Objects.hashCode(text != null ? text.trim() : "");
+        return seenTextHashes.add(textHash);
+    }
+
+    private String categoryHintSuffix(PolicyCategory category) {
+        return switch (category) {
+            case BOOKING -> " 예약 시간 운영";
+            case PAYMENT -> " 요금 결제 환불 위약금 등급";
+            case EQUIPMENT -> " 회의실 장비 좌석 시설";
+            case PENALTY -> " 노쇼 체크인 정지 패널티";
+            case ALL -> "";
+        };
     }
 
     private String executeStructuredSearch(
