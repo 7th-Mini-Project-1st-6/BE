@@ -17,9 +17,12 @@ JWT 토큰 방식이다. 서버는 로그인 상태를 저장하지 않고, 요�
   "password": "password1234",
   "name": "김민지",
   "email": "minji@example.com",
-  "phone": "010-1234-5678"
+  "phone": "010-1234-5678",
+  "nickname": "민지"
 }
 ```
+
+닉네임은 필수이고 50자 이하다. 다른 회원과 같아도 된다.
 
 관리자는 회원가입으로 만들 수 없다. 앱을 시작할 때 `AdminAccountInitializer`가 설정값으로 만든다.
 

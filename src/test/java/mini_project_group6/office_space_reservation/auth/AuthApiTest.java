@@ -52,6 +52,7 @@ class AuthApiTest {
 
     private static final String PASSWORD = "password1234";
     private static final String PHONE = "010-1234-5678";
+    private static final String NICKNAME = "민지";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcTemplate jdbcTemplate;
@@ -71,12 +72,14 @@ class AuthApiTest {
                 .andExpect(jsonPath("$.member.id").isNumber())
                 .andExpect(jsonPath("$.member.username").value(username))
                 .andExpect(jsonPath("$.member.name").value("김민지"))
+                .andExpect(jsonPath("$.member.nickname").value(NICKNAME))
                 .andExpect(jsonPath("$.member.email").value(username + "@example.com"))
                 .andExpect(jsonPath("$.member.grade").value("BASIC"))
                 .andExpect(jsonPath("$.member.role").value("MEMBER"))
                 .andExpect(jsonPath("$.member.password").doesNotExist());
         assertThat(column("password", username)).startsWith("$2").doesNotContain(PASSWORD);
         assertThat(column("phone", username)).isEqualTo("01012345678");
+        assertThat(column("nickname", username)).isEqualTo(NICKNAME);
         call("GET", "/api/reservations", token(result)).andExpect(status().isOk());
     }
 
@@ -86,7 +89,7 @@ class AuthApiTest {
         // given
         String username = uniqueUsername();
         String body =
-                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s@example.com\", \"phone\": \"010-1234-5678\", \"role\": \"ADMIN\", \"grade\": \"PRO\"}"
+                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s@example.com\", \"phone\": \"010-1234-5678\", \"nickname\": \"민지\", \"role\": \"ADMIN\", \"grade\": \"PRO\"}"
                         .formatted(username, PASSWORD, username);
 
         // when
@@ -125,6 +128,23 @@ class AuthApiTest {
         // then
         result.andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE_EMAIL"));
+    }
+
+    @Test
+    @DisplayName("닉네임은 다른 회원과 같아도 가입할 수 있다")
+    void signupSameNickname() throws Exception {
+        // given
+        String first = uniqueUsername();
+        signup(first, PASSWORD, first + "@example.com");
+
+        // when
+        String second = uniqueUsername();
+        ResultActions result = signup(second, PASSWORD, second + "@example.com");
+
+        // then
+        result.andExpect(status().isCreated())
+                .andExpect(jsonPath("$.member.nickname").value(NICKNAME));
+        assertThat(column("nickname", first)).isEqualTo(column("nickname", second));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -173,19 +193,23 @@ class AuthApiTest {
         "phone, ''",
         "phone, 02-123-4567",
         "phone, 010-1234-567a",
+        "nickname, ''",
+        "nickname, '   '",
+        "nickname, 가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
     })
     @DisplayName("입력값이 올바르지 않으면 400과 해당 필드를 응답한다")
     void signupInvalid(String field, String value) throws Exception {
         // given
         String username = uniqueUsername();
         String body =
-                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"%s\", \"email\": \"%s\", \"phone\": \"%s\"}"
+                "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"%s\", \"email\": \"%s\", \"phone\": \"%s\", \"nickname\": \"%s\"}"
                         .formatted(
                                 field.equals("username") ? value : username,
                                 field.equals("password") ? value : PASSWORD,
                                 field.equals("name") ? value : "김민지",
                                 field.equals("email") ? value : username + "@example.com",
-                                field.equals("phone") ? value : PHONE);
+                                field.equals("phone") ? value : PHONE,
+                                field.equals("nickname") ? value : NICKNAME);
 
         // when
         ResultActions result = mockMvc.perform(json("/api/auth/signup", body));
@@ -621,8 +645,8 @@ class AuthApiTest {
         return mockMvc.perform(
                 json(
                         "/api/auth/signup",
-                        "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s\", \"phone\": \"%s\"}"
-                                .formatted(username, password, email, PHONE)));
+                        "{\"username\": \"%s\", \"password\": \"%s\", \"name\": \"김민지\", \"email\": \"%s\", \"phone\": \"%s\", \"nickname\": \"%s\"}"
+                                .formatted(username, password, email, PHONE, NICKNAME)));
     }
 
     private ResultActions login(String username, String password) throws Exception {

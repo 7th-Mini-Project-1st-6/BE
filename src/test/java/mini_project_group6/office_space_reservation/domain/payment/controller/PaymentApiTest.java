@@ -94,7 +94,8 @@ class PaymentApiTest {
                     "confirmPassword": "%s",
                     "name": "결제 테스트",
                     "email": "%s@example.com",
-                    "phone": "010-1234-5678"
+                    "phone": "010-1234-5678",
+                    "nickname": "결제"
                 }
                 """
                         .formatted(username, PASSWORD, PASSWORD, username);

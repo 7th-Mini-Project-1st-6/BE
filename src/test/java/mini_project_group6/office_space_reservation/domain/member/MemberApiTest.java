@@ -49,7 +49,7 @@ class MemberApiTest {
                 .andExpect(jsonPath("$.name").value("김민지"))
                 .andExpect(jsonPath("$.email").value(username + "@example.com"))
                 .andExpect(jsonPath("$.grade").value("BASIC"))
-                .andExpect(jsonPath("$.nickname").isEmpty())
+                .andExpect(jsonPath("$.nickname").value("민지"))
                 .andExpect(jsonPath("$.profileImageUrl").isEmpty());
     }
 
@@ -216,7 +216,7 @@ class MemberApiTest {
         infoA.andExpect(jsonPath("$.username").value(usernameA))
                 .andExpect(jsonPath("$.nickname").value("에이"));
         infoB.andExpect(jsonPath("$.username").value(usernameB))
-                .andExpect(jsonPath("$.nickname").isEmpty());
+                .andExpect(jsonPath("$.nickname").value("민지"));
     }
 
     @Test
@@ -298,7 +298,8 @@ class MemberApiTest {
                     "password": "%s",
                     "name": "김민지",
                     "email": "%s@example.com",
-                    "phone": "%s"
+                    "phone": "%s",
+                    "nickname": "민지"
                 }
                 """
                         .formatted(username, PASSWORD, username, PHONE);

@@ -51,7 +51,8 @@ class CreditApiTest {
                     "password": "password1234",
                     "name": "크레딧 테스트",
                     "email": "%s@example.com",
-                    "phone": "010-1234-5678"
+                    "phone": "010-1234-5678",
+                    "nickname": "크레딧"
                 }
                 """
                         .formatted(username, username);
