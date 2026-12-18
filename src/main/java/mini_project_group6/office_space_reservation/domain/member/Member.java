@@ -15,15 +15,15 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 
 // 크레딧 잔액 관리
-@Check(name = "ck_members_credit_balance", constraints = "credit_balance >= 0")
+@Check(name = "ck_member_credit_balance", constraints = "credit_balance >= 0")
 @Entity
 @Table(
-        name = "members",
+        name = "member",
         uniqueConstraints =
                 @UniqueConstraint(name = Member.EMAIL_UNIQUE_KEY, columnNames = "email"))
 public class Member {
 
-    static final String EMAIL_UNIQUE_KEY = "uk_members_email";
+    static final String EMAIL_UNIQUE_KEY = "uq_member_email";
     // 신규 충전 후 최대 보유 가능 크레딧
     public static final long MAX_CHARGE_BALANCE = 100000L;
     // Pro 30일 이용권 가격
@@ -33,6 +33,7 @@ public class Member {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id") // 다른 테이블과 같이 기본키 컬럼 이름은 id로 쓴다.
     private Long memberId;
 
     @Column(nullable = false, unique = true, length = 50)
