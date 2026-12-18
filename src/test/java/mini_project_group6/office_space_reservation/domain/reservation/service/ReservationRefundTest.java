@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
 import mini_project_group6.office_space_reservation.domain.credit.repository.CreditTransactionRepository;
 import mini_project_group6.office_space_reservation.domain.credit.service.CreditService;
@@ -33,6 +34,8 @@ class ReservationRefundTest {
     private static final Long RESERVATION_ID = 1L;
     private static final long PAYMENT_AMOUNT = 3000L;
     private static final long CREDIT_BALANCE = 7000L;
+    // 운영정책 기준 시간대
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @Mock private ReservationRepository reservationRepository;
     @Mock private RoomRepository roomRepository;
@@ -89,7 +92,7 @@ class ReservationRefundTest {
 
         Payment payment = new Payment(reservation, PAYMENT_AMOUNT);
 
-        payment.pay(LocalDateTime.now().minusHours(1));
+        payment.pay(LocalDateTime.now(KST).minusHours(1));
 
         when(paymentRepository.findByReservation_IdAndStatus(RESERVATION_ID, PaymentStatus.PAID))
                 .thenReturn(Optional.of(payment));
@@ -104,7 +107,7 @@ class ReservationRefundTest {
         Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
 
         when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
-        when(reservation.getEarliestStartAt()).thenReturn(LocalDateTime.now().plusHours(25));
+        when(reservation.getEarliestStartAt()).thenReturn(LocalDateTime.now(KST).plusHours(25));
         Payment payment = createPaidPayment(reservation);
 
         reservationService.cancelReservation(MEMBER_ID, RESERVATION_ID);
@@ -126,7 +129,7 @@ class ReservationRefundTest {
         Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
 
         when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
-        when(reservation.getEarliestStartAt()).thenReturn(LocalDateTime.now().plusHours(23));
+        when(reservation.getEarliestStartAt()).thenReturn(LocalDateTime.now(KST).plusHours(23));
 
         Payment payment = createPaidPayment(reservation);
 
@@ -288,7 +291,7 @@ class ReservationRefundTest {
 
         Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
 
         when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
 
@@ -315,7 +318,7 @@ class ReservationRefundTest {
 
         Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
 
         when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
 

@@ -26,6 +26,10 @@ public class Member {
     static final String EMAIL_UNIQUE_KEY = "uk_members_email";
     // 신규 충전 후 최대 보유 가능 크레딧
     public static final long MAX_CHARGE_BALANCE = 100000L;
+    // Pro 30일 이용권 가격
+    public static final long PRO_SUBSCRIPTION_PRICE = 99000L;
+    // Pro 이용 기간
+    public static final int PRO_SUBSCRIPTION_DAYS = 30;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -69,6 +73,14 @@ public class Member {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private MemberGrade grade;
+
+    // Pro 이용 시작 시각 (KST)
+    @Column(name = "pro_started_at")
+    private LocalDateTime proStartedAt;
+
+    // Pro 이용 만료 시각 (KST)
+    @Column(name = "pro_expires_at")
+    private LocalDateTime proExpiresAt;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -161,6 +173,16 @@ public class Member {
         return grade;
     }
 
+    // Pro 이용 시작 시각 조회
+    public LocalDateTime getProStartedAt() {
+        return proStartedAt;
+    }
+
+    // Pro 이용 만료 시각 조회
+    public LocalDateTime getProExpiresAt() {
+        return proExpiresAt;
+    }
+
     public MemberStatus getStatus() {
         return status;
     }
@@ -206,6 +228,54 @@ public class Member {
     // 회원 등급 변경 (이미 한 예약은 예약 당시 등급의 요금을 유지한다)
     public void changeGrade(MemberGrade grade) {
         this.grade = grade;
+    }
+
+    // Pro 이용권 활성화 및 30일 이용 기간 설정
+    public void activatePro(LocalDateTime now) {
+
+        if (now == null) {
+            throw new IllegalArgumentException("Pro 이용 시작 시각이 필요합니다.");
+        }
+
+        if (isProActive(now)) {
+            throw new IllegalStateException("이미 Pro 이용 기간 중입니다.");
+        }
+
+        this.grade = MemberGrade.PRO;
+        this.proStartedAt = now;
+
+        this.proExpiresAt = now.toLocalDate().plusDays(PRO_SUBSCRIPTION_DAYS).atStartOfDay();
+    }
+
+    // 현재 시각 기준 Pro 이용 가능 여부 확인
+    public boolean isProActive(LocalDateTime now) {
+
+        return this.grade == MemberGrade.PRO
+                && this.proStartedAt != null
+                && this.proExpiresAt != null
+                && !now.isBefore(this.proStartedAt)
+                && now.isBefore(this.proExpiresAt);
+    }
+
+    // Pro 이용 기간 만료 시 Basic으로 자동 전환
+    public boolean expireProIfNeeded(LocalDateTime now) {
+
+        if (this.grade == MemberGrade.PRO
+                && this.proExpiresAt != null
+                && !now.isBefore(this.proExpiresAt)) {
+
+            this.grade = MemberGrade.BASIC;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    // Pro 이용 기간을 고려한 실제 유효 회원 등급 조회
+    public MemberGrade getEffectiveGrade(LocalDateTime now) {
+
+        return isProActive(now) ? MemberGrade.PRO : MemberGrade.BASIC;
     }
 
     // 노쇼 횟수 초기화

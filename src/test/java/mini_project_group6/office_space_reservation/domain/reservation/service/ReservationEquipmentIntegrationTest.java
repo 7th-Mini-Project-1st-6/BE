@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -64,6 +65,8 @@ class ReservationEquipmentIntegrationTest {
     private Equipment equipment;
     private LocalDateTime startAt;
     private LocalDateTime endAt;
+    // 운영정책 기준 시간대
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @BeforeEach
     void setUp() {
@@ -89,7 +92,7 @@ class ReservationEquipmentIntegrationTest {
                         new Equipment("프로젝터-" + UUID.randomUUID(), 2000L, 5));
 
         startAt =
-                LocalDateTime.now()
+                LocalDateTime.now(KST)
                         .plusDays(2)
                         .withHour(10)
                         .withMinute(0)
@@ -118,7 +121,7 @@ class ReservationEquipmentIntegrationTest {
                         totalAmount);
 
         if (confirmed) {
-            reservation.confirm(LocalDateTime.now());
+            reservation.confirm(LocalDateTime.now(KST));
         }
 
         reservationRepository.saveAndFlush(reservation);
@@ -180,7 +183,7 @@ class ReservationEquipmentIntegrationTest {
                                 MemberGrade.BASIC,
                                 44000L);
 
-                reservation.confirm(LocalDateTime.now());
+                reservation.confirm(LocalDateTime.now(KST));
 
                 reservationRepository.saveAndFlush(reservation);
 

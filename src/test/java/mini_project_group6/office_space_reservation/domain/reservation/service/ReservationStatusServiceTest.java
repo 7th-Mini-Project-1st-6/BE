@@ -3,6 +3,7 @@ package mini_project_group6.office_space_reservation.domain.reservation.service;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -51,12 +52,14 @@ class ReservationStatusServiceTest {
     private Member member;
     private Room room;
     private LocalDateTime startAt;
+    // 운영정책 기준 시간대
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @BeforeEach
     void setUp() {
 
         startAt =
-                LocalDateTime.now()
+                LocalDateTime.now(KST)
                         .plusDays(2)
                         .withHour(10)
                         .withMinute(0)
@@ -249,7 +252,7 @@ class ReservationStatusServiceTest {
     @Test
     void schedulerNoShow() {
 
-        LocalDateTime pastStart = LocalDateTime.now().minusMinutes(30);
+        LocalDateTime pastStart = LocalDateTime.now(KST).minusMinutes(30);
 
         Reservation reservation = createReservation(pastStart);
 
@@ -264,7 +267,7 @@ class ReservationStatusServiceTest {
     @Test
     void schedulerCompletion() {
 
-        LocalDateTime pastStart = LocalDateTime.now().minusHours(2);
+        LocalDateTime pastStart = LocalDateTime.now(KST).minusHours(2);
 
         Reservation reservation = createReservation(pastStart);
 
@@ -280,7 +283,7 @@ class ReservationStatusServiceTest {
     @Test
     void schedulerNoShowReset() {
 
-        LocalDateTime past = LocalDateTime.now().minusMonths(2);
+        LocalDateTime past = LocalDateTime.now(KST).minusMonths(2);
 
         Member savedMember = findMember();
 
@@ -304,7 +307,7 @@ class ReservationStatusServiceTest {
     void suspendedMemberCannotReserve() {
 
         Member savedMember = findMember();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
 
         for (int i = 0; i < 3; i++) {
             savedMember.recordNoShow(now);
@@ -336,7 +339,7 @@ class ReservationStatusServiceTest {
         Reservation reservation = createReservation(startAt);
 
         Member savedMember = findMember();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
 
         for (int i = 0; i < 3; i++) {
             savedMember.recordNoShow(now);
@@ -362,7 +365,7 @@ class ReservationStatusServiceTest {
     @Test
     void suspendedMemberCanCheckInReservation() {
 
-        LocalDateTime checkInTime = LocalDateTime.now();
+        LocalDateTime checkInTime = LocalDateTime.now(KST);
         Reservation reservation = createReservation(checkInTime);
 
         Member savedMember = findMember();
@@ -386,7 +389,7 @@ class ReservationStatusServiceTest {
         Reservation reservation = createReservation(startAt);
 
         Member savedMember = findMember();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
 
         for (int i = 0; i < 3; i++) {
             savedMember.recordNoShow(now);
