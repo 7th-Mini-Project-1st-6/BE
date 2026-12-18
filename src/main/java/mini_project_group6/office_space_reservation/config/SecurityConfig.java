@@ -82,6 +82,13 @@ public class SecurityConfig {
                                 // 서버 내부의 에러 처리 요청: 막으면 원래 에러 대신 401이 나갈 수 있어 허용한다.
                                 .dispatcherTypeMatchers(DispatcherType.ERROR)
                                 .permitAll()
+                                // Swagger 화면과 API 문서: 누구나
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/swagger-ui.html",
+                                        "/swagger-ui/**",
+                                        "/v3/api-docs/**")
+                                .permitAll()
                                 // 회원가입, 로그인, 아이디 찾기, 비밀번호 재설정: 누구나
                                 .requestMatchers(
                                         HttpMethod.POST,
