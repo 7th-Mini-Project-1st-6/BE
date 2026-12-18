@@ -38,7 +38,7 @@ class RoomPaginationControllerTest {
     @Test
     void getRoomsUsesDefaultPagination() throws Exception {
 
-        when(roomService.getRooms(0, 9)).thenReturn(createPageResponse(0, 9, 1));
+        when(roomService.getRooms(null, null, 0, 9)).thenReturn(createPageResponse(0, 9, 1));
 
         mockMvc.perform(get("/api/rooms"))
                 .andExpect(status().isOk())
@@ -51,13 +51,13 @@ class RoomPaginationControllerTest {
                 .andExpect(jsonPath("$.first").value(true))
                 .andExpect(jsonPath("$.last").value(true));
 
-        verify(roomService).getRooms(0, 9);
+        verify(roomService).getRooms(null, null, 0, 9);
     }
 
     @Test
     void getRoomsUsesRequestedPageAndSize() throws Exception {
 
-        when(roomService.getRooms(1, 5)).thenReturn(createPageResponse(1, 5, 6));
+        when(roomService.getRooms(null, null, 1, 5)).thenReturn(createPageResponse(1, 5, 6));
 
         mockMvc.perform(get("/api/rooms").param("page", "1").param("size", "5"))
                 .andExpect(status().isOk())
@@ -66,13 +66,13 @@ class RoomPaginationControllerTest {
                 .andExpect(jsonPath("$.totalElements").value(6))
                 .andExpect(jsonPath("$.totalPages").value(2));
 
-        verify(roomService).getRooms(1, 5);
+        verify(roomService).getRooms(null, null, 1, 5);
     }
 
     @Test
     void invalidPageReturnsBadRequest() throws Exception {
 
-        when(roomService.getRooms(-1, 9))
+        when(roomService.getRooms(null, null, -1, 9))
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST));
 
         mockMvc.perform(get("/api/rooms").param("page", "-1")).andExpect(status().isBadRequest());
@@ -81,7 +81,7 @@ class RoomPaginationControllerTest {
     @Test
     void invalidSizeReturnsBadRequest() throws Exception {
 
-        when(roomService.getRooms(0, 101))
+        when(roomService.getRooms(null, null, 0, 101))
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST));
 
         mockMvc.perform(get("/api/rooms").param("size", "101")).andExpect(status().isBadRequest());
@@ -116,6 +116,18 @@ class RoomPaginationControllerTest {
                 .andExpect(jsonPath("$.size").value(5));
 
         verify(roomService).getAvailableRooms(startAt, endAt, 4, 0, 5);
+    }
+
+    @Test
+    void getRoomsSupportsSearchFilters() throws Exception {
+
+        when(roomService.getRooms(6, "회의실", 0, 9)).thenReturn(createPageResponse(0, 9, 1));
+
+        mockMvc.perform(get("/api/rooms").param("headCount", "6").param("q", "회의실"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].capacity").value(6));
+
+        verify(roomService).getRooms(6, "회의실", 0, 9);
     }
 
     private RoomPageResponse createPageResponse(int page, int size, long total) {
