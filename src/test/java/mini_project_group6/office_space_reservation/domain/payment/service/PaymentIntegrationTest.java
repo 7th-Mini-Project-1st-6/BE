@@ -11,13 +11,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import mini_project_group6.office_space_reservation.domain.equipment.entity.Equipment;
+import mini_project_group6.office_space_reservation.domain.equipment.repository.EquipmentRepository;
 import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.payment.entity.PaymentStatus;
 import mini_project_group6.office_space_reservation.domain.payment.repository.PaymentRepository;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.Reservation;
+import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationEquipment;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
+import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationEquipmentRepository;
 import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationRepository;
 import mini_project_group6.office_space_reservation.domain.reservation.service.ReservationService;
 import mini_project_group6.office_space_reservation.domain.room.entity.Room;
@@ -27,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
@@ -36,6 +41,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Tag("integration")
 @SpringBootTest
 @ActiveProfiles("test")
+@Isolated
 class PaymentIntegrationTest {
 
     @Autowired private PaymentService paymentService;
@@ -46,12 +52,17 @@ class PaymentIntegrationTest {
     @Autowired private MemberRepository memberRepository;
     @Autowired private RoomRepository roomRepository;
 
+    @Autowired private EquipmentRepository equipmentRepository;
+
+    @Autowired private ReservationEquipmentRepository reservationEquipmentRepository;
+
     private static final long INITIAL_CREDIT = 15000L;
     private static final long PAYMENT_AMOUNT = 10000L;
 
     private final List<Long> memberIds = new ArrayList<>();
     private final List<Long> roomIds = new ArrayList<>();
     private final List<Long> reservationIds = new ArrayList<>();
+    private final List<Long> equipmentIds = new ArrayList<>();
 
     private Member member;
     private Room room;
@@ -198,6 +209,23 @@ class PaymentIntegrationTest {
             executor.shutdownNow();
             executor.awaitTermination(30, TimeUnit.SECONDS);
         }
+    }
+
+    // 결제 실패 시 크레딧과 예약 상태가 유지되는지 확인
+    private void assertPaymentRejected(Long reservationId, long expectedBalance) {
+
+        ResponseStatusException exception =
+                assertThrows(
+                        ResponseStatusException.class,
+                        () -> paymentService.payReservation(member.getMemberId(), reservationId));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+
+        assertEquals(expectedBalance, getCreditBalance(member.getMemberId()));
+
+        assertEquals(ReservationStatus.PENDING_PAYMENT, getReservationStatus(reservationId));
+
+        assertTrue(paymentRepository.findAllByReservation_Id(reservationId).isEmpty());
     }
 
     // 정상 결제 및 DB 반영
@@ -413,19 +441,153 @@ class PaymentIntegrationTest {
         }
     }
 
-    // 테스트에서 생성한 데이터만 정리
+    // 회원 등급이 변경되어도 요금이 같으면 정상 결제
+    @Test
+    void paymentStoresGradeAtConfirmation() {
+
+        Reservation reservation = createReservation(member, room, startAt);
+
+        assertEquals(MemberGrade.BASIC, reservation.getPlanAtBooking());
+
+        // 예약 신청 이후 Pro 회원으로 변경
+        member.changeGrade(MemberGrade.PRO);
+        memberRepository.saveAndFlush(member);
+
+        var payment = paymentService.payReservation(member.getMemberId(), reservation.getId());
+
+        Reservation saved = reservationRepository.findById(reservation.getId()).orElseThrow();
+
+        assertEquals(MemberGrade.PRO, saved.getPlanAtBooking());
+        assertEquals(ReservationStatus.CONFIRMED, saved.getStatus());
+
+        assertEquals(PaymentStatus.PAID, payment.getStatus());
+        assertEquals(PAYMENT_AMOUNT, payment.getAmount());
+
+        assertEquals(INITIAL_CREDIT - PAYMENT_AMOUNT, getCreditBalance(member.getMemberId()));
+    }
+
+    // Basic → Pro 전환으로 좌석 요금이 변경되면 결제 거부
+    @Test
+    void rejectsPaymentWhenGradeChangesSeatPrice() {
+
+        Room seat =
+                roomRepository.saveAndFlush(
+                        new Room(
+                                "payment-seat-" + UUID.randomUUID(),
+                                1,
+                                RoomType.SEAT,
+                                1,
+                                750L,
+                                List.of(),
+                                "좌석 결제 테스트"));
+
+        roomIds.add(seat.getId());
+
+        Reservation reservation =
+                reservationRepository.saveAndFlush(
+                        new Reservation(
+                                member,
+                                seat,
+                                "좌석 예약",
+                                1,
+                                startAt,
+                                startAt.plusHours(1),
+                                MemberGrade.BASIC,
+                                1500L));
+
+        reservationIds.add(reservation.getId());
+
+        member.changeGrade(MemberGrade.PRO);
+        memberRepository.saveAndFlush(member);
+
+        assertPaymentRejected(reservation.getId(), INITIAL_CREDIT);
+    }
+
+    // 회의실 요금 변경 시 결제 거부
+    @Test
+    void rejectsPaymentWhenRoomPriceChanges() {
+
+        Reservation reservation = createReservation(member, room, startAt);
+
+        // 30분당 5,000 → 6,000크레딧
+        room.update(null, null, null, null, 6000L, null, null);
+
+        roomRepository.saveAndFlush(room);
+
+        assertPaymentRejected(reservation.getId(), INITIAL_CREDIT);
+    }
+
+    // 장비 요금 변경 시 결제 거부
+    @Test
+    void rejectsPaymentWhenEquipmentPriceChanges() {
+
+        Equipment equipment =
+                equipmentRepository.saveAndFlush(
+                        new Equipment("payment-equipment-" + UUID.randomUUID(), 1000L, 5));
+
+        equipmentIds.add(equipment.getId());
+
+        // 공간 요금 10,000 + 장비 요금 2,000
+        Reservation reservation =
+                reservationRepository.saveAndFlush(
+                        new Reservation(
+                                member,
+                                room,
+                                "장비 결제 테스트",
+                                2,
+                                startAt,
+                                startAt.plusHours(1),
+                                MemberGrade.BASIC,
+                                12000L));
+
+        reservationIds.add(reservation.getId());
+
+        reservationEquipmentRepository.saveAndFlush(
+                new ReservationEquipment(reservation, equipment, 1));
+
+        // 장비 단가 변경
+        equipment.update(null, 1500L, null);
+        equipmentRepository.saveAndFlush(equipment);
+
+        assertPaymentRejected(reservation.getId(), INITIAL_CREDIT);
+    }
+
+    // 잔액 부족 시 예약 확정까지 롤백
+    @Test
+    void rollsBackConfirmationWhenCreditIsInsufficient() {
+
+        Reservation reservation = createReservation(member, room, startAt);
+
+        // 잔액 15,000 → 5,000크레딧
+        member.deductCredit(10000L);
+        memberRepository.saveAndFlush(member);
+
+        assertPaymentRejected(reservation.getId(), 5000L);
+
+        Reservation saved = reservationRepository.findById(reservation.getId()).orElseThrow();
+
+        assertNull(saved.getConfirmedAt());
+    }
+
     @AfterEach
     void cleanUp() {
 
         for (Long reservationId : reservationIds) {
 
             paymentRepository.deleteAll(paymentRepository.findAllByReservation_Id(reservationId));
+
+            reservationEquipmentRepository.deleteAll(
+                    reservationEquipmentRepository.findAllByReservation_Id(reservationId));
         }
 
         paymentRepository.flush();
+        reservationEquipmentRepository.flush();
 
         reservationRepository.deleteAllById(reservationIds);
         reservationRepository.flush();
+
+        equipmentRepository.deleteAllById(equipmentIds);
+        equipmentRepository.flush();
 
         roomRepository.deleteAllById(roomIds);
         roomRepository.flush();

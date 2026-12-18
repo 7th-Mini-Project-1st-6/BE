@@ -88,8 +88,7 @@ class ReservationRefundTest {
         Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
 
         when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
-        when(reservation.getStartAt()).thenReturn(LocalDateTime.now().plusHours(25));
-
+        when(reservation.getEarliestStartAt()).thenReturn(LocalDateTime.now().plusHours(25));
         Payment payment = createPaidPayment(reservation);
 
         reservationService.cancelReservation(MEMBER_ID, RESERVATION_ID);
@@ -109,7 +108,7 @@ class ReservationRefundTest {
         Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
 
         when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
-        when(reservation.getStartAt()).thenReturn(LocalDateTime.now().plusHours(23));
+        when(reservation.getEarliestStartAt()).thenReturn(LocalDateTime.now().plusHours(23));
 
         Payment payment = createPaidPayment(reservation);
 
@@ -262,5 +261,54 @@ class ReservationRefundTest {
         LocalDateTime startAt = now.plusHours(24).minusSeconds(1);
 
         assertFalse(ReservationService.isRefundEligible(startAt, now));
+    }
+
+    // 예약을 뒤로 미뤄도 기존 반환 마감 시각이 지나면 환불 불가
+    @Test
+    void postponedReservationCannotExtendRefundDeadline() {
+
+        Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
+
+        LocalDateTime now = LocalDateTime.now();
+
+        when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
+
+        lenient().when(reservation.getStartAt()).thenReturn(now.plusHours(72));
+
+        when(reservation.getEarliestStartAt()).thenReturn(now.plusHours(23));
+
+        Payment payment = createPaidPayment(reservation);
+
+        reservationService.cancelReservation(MEMBER_ID, RESERVATION_ID);
+
+        assertEquals(CREDIT_BALANCE, member.getCreditBalance());
+        assertEquals(PaymentStatus.PAID, payment.getStatus());
+        assertEquals(0L, payment.getRefundedAmount());
+
+        verify(reservation).cancel(any(LocalDateTime.class));
+    }
+
+    // 예약을 변경해도 반환 마감 시각 이전이면 전액 환불
+    @Test
+    void changedReservationCanBeRefundedBeforeDeadline() {
+
+        Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
+
+        LocalDateTime now = LocalDateTime.now();
+
+        when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
+
+        lenient().when(reservation.getStartAt()).thenReturn(now.plusHours(72));
+
+        when(reservation.getEarliestStartAt()).thenReturn(now.plusHours(25));
+
+        Payment payment = createPaidPayment(reservation);
+
+        reservationService.cancelReservation(MEMBER_ID, RESERVATION_ID);
+
+        assertEquals(CREDIT_BALANCE + PAYMENT_AMOUNT, member.getCreditBalance());
+
+        assertEquals(PaymentStatus.REFUNDED, payment.getStatus());
+        assertEquals(PAYMENT_AMOUNT, payment.getRefundedAmount());
     }
 }
