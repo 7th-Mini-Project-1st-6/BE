@@ -94,6 +94,15 @@ public class SecurityConfig {
                                 .requestMatchers(
                                         HttpMethod.GET, "/api/rooms/**", "/api/equipment/**")
                                 .permitAll()
+                                // AI 채팅 및 대화 초기화: 비로그인 게스트도 정책·빈 공간 문의 허용 (개인 조회·예약·취소는 Tool 내부에서
+                                // 차단)
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/v1/ai/chat",
+                                        "/api/v1/ai/chat/stream")
+                                .permitAll()
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/ai/conversations/**")
+                                .permitAll()
                                 // 회의실, 장비의 등록·수정·삭제(조회는 위에서 허용)와 관리자 API: 관리자
                                 .requestMatchers(
                                         "/api/rooms/**",
