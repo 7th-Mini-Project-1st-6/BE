@@ -18,6 +18,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     @Query(
             """
             SELECT r FROM Reservation r
+            JOIN FETCH r.room
             WHERE r.member = (
                 SELECT m FROM Member m WHERE id(m) = :memberId
             )
