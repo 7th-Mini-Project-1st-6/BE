@@ -2,6 +2,7 @@ package mini_project_group6.office_space_reservation.domain.reservation.schedule
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.time.ZoneId;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
@@ -20,12 +21,13 @@ public class ReservationScheduler {
     private final ReservationRepository reservationRepository;
     private final ReservationStatusService reservationStatusService;
     private final MemberRepository memberRepository;
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     // 자동 노쇼 처리
     @Scheduled(fixedDelay = 60000)
     public void processNoShows() {
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
 
         List<Object[]> targets =
                 reservationRepository.findNoShowTargets(
@@ -48,7 +50,7 @@ public class ReservationScheduler {
     @Scheduled(fixedDelay = 60000)
     public void processCompletions() {
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
 
         List<Reservation> reservations =
                 reservationRepository.findAllByStatusAndEndAtLessThanEqual(
@@ -67,7 +69,7 @@ public class ReservationScheduler {
     @Scheduled(fixedDelay = 60000)
     public void processNoShowResets() {
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
 
         List<Long> memberIds = memberRepository.findNoShowResetMemberIds(now);
 
