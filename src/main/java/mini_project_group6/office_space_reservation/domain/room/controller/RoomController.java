@@ -58,6 +58,14 @@ public class RoomController {
     }
 
     @SecurityRequirements
+    @Operation(summary = "공간 상세 조회")
+    @GetMapping("/{roomId}")
+    public ResponseEntity<RoomResponse> getRoom(@PathVariable Long roomId) {
+
+        return ResponseEntity.ok(roomService.getRoom(roomId));
+    }
+
+    @SecurityRequirements
     @Operation(
             summary = "빈 회의실 검색",
             description =
