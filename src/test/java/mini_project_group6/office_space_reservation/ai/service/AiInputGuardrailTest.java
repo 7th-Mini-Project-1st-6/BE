@@ -55,22 +55,41 @@ class AiInputGuardrailTest {
     }
 
     @Test
-    @DisplayName("단일 규정 카테고리는 해당 카테고리로, 2개 이상 카테고리가 섞인 복합 질문은 ALL로 PREFETCH 라우팅된다")
+    @DisplayName(
+            "단일 규정 카테고리는 해당 카테고리로, 2개 이상 카테고리가 섞인 복합 질문은 ALL과 matchedCategories 목록으로 PREFETCH 라우팅된다")
     void routesSingleAndMultiCategoryPolicyQuestions() {
         RouteDecision singleBooking = router.route("회의실은 21시까지 이용 가능한가요?");
         assertThat(singleBooking.routeType()).isEqualTo(RouteType.PREFETCH);
         assertThat(singleBooking.categoryHint()).isEqualTo(PolicyCategory.BOOKING);
+        assertThat(singleBooking.matchedCategories()).containsExactly(PolicyCategory.BOOKING);
 
         RouteDecision singleEquipment = router.route("빔프로젝터 단독 대여가 가능한가요?");
         assertThat(singleEquipment.routeType()).isEqualTo(RouteType.PREFETCH);
         assertThat(singleEquipment.categoryHint()).isEqualTo(PolicyCategory.EQUIPMENT);
+        assertThat(singleEquipment.matchedCategories()).containsExactly(PolicyCategory.EQUIPMENT);
 
         RouteDecision multiCategory = router.route("Pro 등급은 빔프로젝터 요금이 무료이고 노쇼 시 환불은 어떻게 되나요?");
         assertThat(multiCategory.routeType()).isEqualTo(RouteType.PREFETCH);
         assertThat(multiCategory.categoryHint()).isEqualTo(PolicyCategory.ALL);
+        assertThat(multiCategory.matchedCategories())
+                .containsExactly(
+                        PolicyCategory.EQUIPMENT, PolicyCategory.PENALTY, PolicyCategory.PAYMENT);
 
         RouteDecision bookingAndPayment = router.route("20시까지 1인 좌석 예약 시 요금과 환불 규정을 알려줘");
         assertThat(bookingAndPayment.routeType()).isEqualTo(RouteType.PREFETCH);
         assertThat(bookingAndPayment.categoryHint()).isEqualTo(PolicyCategory.ALL);
+        assertThat(bookingAndPayment.matchedCategories())
+                .containsExactly(PolicyCategory.BOOKING, PolicyCategory.PAYMENT);
+
+        RouteDecision latePenalty = router.route("예약 시간보다 20분 늦게 도착하면 어떻게 되나요?");
+        assertThat(latePenalty.routeType()).isEqualTo(RouteType.PREFETCH);
+        assertThat(latePenalty.categoryHint()).isEqualTo(PolicyCategory.PENALTY);
+        assertThat(latePenalty.matchedCategories()).containsExactly(PolicyCategory.PENALTY);
+
+        // 2-인자 생성자 하위 호환성 확인
+        RouteDecision legacy = new RouteDecision(RouteType.PREFETCH, PolicyCategory.PENALTY);
+        assertThat(legacy.matchedCategories()).containsExactly(PolicyCategory.PENALTY);
+        RouteDecision legacyAll = new RouteDecision(RouteType.SKIP_RAG, PolicyCategory.ALL);
+        assertThat(legacyAll.matchedCategories()).isEmpty();
     }
 }

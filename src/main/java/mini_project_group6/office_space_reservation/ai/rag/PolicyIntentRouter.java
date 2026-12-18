@@ -19,9 +19,23 @@ public class PolicyIntentRouter {
         AGENTIC_TOOL
     }
 
-    public record RouteDecision(RouteType routeType, PolicyCategory categoryHint) {}
+    public record RouteDecision(
+            RouteType routeType,
+            PolicyCategory categoryHint,
+            List<PolicyCategory> matchedCategories) {
 
-    private static final List<String> PENALTY_KW = List.of("노쇼", "체크인", "정지", "초기화", "미입실");
+        public RouteDecision(RouteType routeType, PolicyCategory categoryHint) {
+            this(
+                    routeType,
+                    categoryHint,
+                    (categoryHint != null && categoryHint != PolicyCategory.ALL)
+                            ? List.of(categoryHint)
+                            : List.of());
+        }
+    }
+
+    private static final List<String> PENALTY_KW =
+            List.of("노쇼", "체크인", "정지", "초기화", "미입실", "늦게", "늦으", "지각");
     private static final List<String> EQUIPMENT_KW = List.of("단독", "빔프로젝터", "화상회의", "젠더", "공용 장비");
     private static final List<String> PAYMENT_KW = List.of("환불", "위약금", "pro", "등급", "무료", "요금");
     private static final List<String> BOOKING_KW =
@@ -58,10 +72,12 @@ public class PolicyIntentRouter {
             matchedCategories.add(PolicyCategory.PAYMENT);
         }
         if (matchedCategories.size() >= 2) {
-            return new RouteDecision(RouteType.PREFETCH, PolicyCategory.ALL);
+            return new RouteDecision(
+                    RouteType.PREFETCH, PolicyCategory.ALL, List.copyOf(matchedCategories));
         }
         if (matchedCategories.size() == 1) {
-            return new RouteDecision(RouteType.PREFETCH, matchedCategories.get(0));
+            return new RouteDecision(
+                    RouteType.PREFETCH, matchedCategories.get(0), List.copyOf(matchedCategories));
         }
 
         // 3) 순수 개인 조회 -> RAG 스킵

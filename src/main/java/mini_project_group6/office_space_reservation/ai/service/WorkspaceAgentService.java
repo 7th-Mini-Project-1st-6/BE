@@ -371,10 +371,11 @@ public class WorkspaceAgentService {
             AtomicBoolean disconnected) {
         RouteDecision decision = policyIntentRouter.route(userMessage);
         log.info(
-                "[ROUTER] requestId={} route={} categoryHint={}",
+                "[ROUTER] requestId={} route={} categoryHint={} matchedCategories={}",
                 trace.getRequestId(),
                 decision.routeType(),
-                decision.categoryHint());
+                decision.categoryHint(),
+                decision.matchedCategories());
 
         if (decision.routeType() == RouteType.PREFETCH) {
             if (emitter != null) {
@@ -385,7 +386,11 @@ public class WorkspaceAgentService {
                         Map.of("stage", "SEARCHING_POLICY", "message", "운영 규정을 확인하고 있습니다..."));
             }
             String policyContext =
-                    policySearchService.searchV3(userMessage, decision.categoryHint(), trace);
+                    (decision.matchedCategories().size() >= 2)
+                            ? policySearchService.searchMultiCategory(
+                                    userMessage, decision.matchedCategories(), trace)
+                            : policySearchService.searchV3(
+                                    userMessage, decision.categoryHint(), trace);
             return new PreparedPrompt(
                     buildV3PrefetchSystemPrompt(policyContext),
                     new Object[] {policySearchTool, safeTools});
@@ -604,8 +609,8 @@ public class WorkspaceAgentService {
         return """
         WorkSpace Hub AI 에이전트. 현재(KST): %s
         규칙:
-        - 아래 [참고 규정]에 답변 근거가 충분하면 바로 답변하고, 추가 주제의 규정이 빠져 있을 때만 searchWorkspacePolicy를 호출하세요.
-        - 아래 [참고 규정]을 근거로 정확히 답변. 근거 없으면 "등록된 운영 정책에서 확인할 수 없습니다." 답변.
+        - 아래 [참고 규정]에 이미 근거가 있는 내용은 추가 도구 호출 없이 바로 답변하세요. [참고 규정]에서 전혀 다루지 않은 별도의 정책 주제가 질문에 포함된 경우에만 searchWorkspacePolicy를 최대 1회 호출해 확인하세요.
+        - 확인 후에도 근거가 없는 내용은 추측하지 말고 "등록된 운영 정책에서 확인할 수 없습니다."라고 답변하세요.
         - 개인 상태/예약/취소 환불액은 제공된 도구로 확인.
         - 예약/취소는 1턴에 prepare*만 호출해 안내, 다음 턴 동의 후 confirmAction 호출.
         - 특정 공간·시간의 예약 가능 여부를 물어 예약 가능하면 "진행해 드릴까요?"라고 되묻지 말고 같은 턴에 바로 prepareBooking 호출([예약 확정] 카드 즉시 노출). 단, FORBIDDEN(비로그인) 반환 시 예약 가능 여부와 로그인 후 예약 안내만 제공.
