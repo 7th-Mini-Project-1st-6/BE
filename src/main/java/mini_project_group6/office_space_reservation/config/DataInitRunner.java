@@ -2,6 +2,7 @@ package mini_project_group6.office_space_reservation.config;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -10,7 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import mini_project_group6.office_space_reservation.domain.equipment.entity.Equipment;
 import mini_project_group6.office_space_reservation.domain.equipment.repository.EquipmentRepository;
 import mini_project_group6.office_space_reservation.domain.member.Member;
-import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.payment.service.PaymentService;
 import mini_project_group6.office_space_reservation.domain.reservation.dto.ReservationCreateRequest;
@@ -42,6 +42,8 @@ public class DataInitRunner implements ApplicationRunner {
 
     // 시드 회원에게 넣어 두는 크레딧. 충전 API가 없어 결제를 시험하려면 필요하다.
     private static final long INITIAL_CREDIT = 100_000L;
+
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final MemberRepository memberRepository;
     private final RoomRepository roomRepository;
@@ -91,7 +93,7 @@ public class DataInitRunner implements ApplicationRunner {
                             username + "@test.com",
                             String.format("0101000%04d", i));
             if (i >= 9) {
-                member.changeGrade(MemberGrade.PRO);
+                member.activatePro(LocalDateTime.now(KST));
             }
             member.restoreCredit(INITIAL_CREDIT);
             members.add(member);
@@ -155,7 +157,7 @@ public class DataInitRunner implements ApplicationRunner {
     private List<ReservationResponse> createReservations(
             List<Member> members, List<Room> rooms, List<Equipment> equipment) {
 
-        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        LocalDate tomorrow = LocalDate.now(KST).plusDays(1);
         Member user01 = members.get(0);
         Member user02 = members.get(1);
         Member user09 = members.get(8); // PRO
