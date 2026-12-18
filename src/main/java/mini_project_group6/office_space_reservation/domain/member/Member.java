@@ -24,6 +24,8 @@ import org.hibernate.annotations.ColumnDefault;
 public class Member {
 
     static final String EMAIL_UNIQUE_KEY = "uk_members_email";
+    // 신규 충전 후 최대 보유 가능 크레딧
+    public static final long MAX_CHARGE_BALANCE = 100000L;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -239,6 +241,20 @@ public class Member {
         }
     }
 
+    // 최대 보유 한도를 검증한 후 크레딧 충전
+    public void chargeCredit(long amount) {
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException("충전할 크레딧은 0보다 커야 합니다.");
+        }
+
+        if (amount > MAX_CHARGE_BALANCE - this.creditBalance) {
+            throw new IllegalStateException("충전 후 보유 크레딧은 100,000을 초과할 수 없습니다.");
+        }
+
+        this.creditBalance += amount;
+    }
+
     // 크레딧 차감
     public void deductCredit(long amount) {
 
@@ -253,7 +269,7 @@ public class Member {
         this.creditBalance -= amount;
     }
 
-    // 크레딧 복구
+    // 크레딧 반환 (신규 충전 상한 미적용)
     public void restoreCredit(long amount) {
 
         if (amount <= 0) {

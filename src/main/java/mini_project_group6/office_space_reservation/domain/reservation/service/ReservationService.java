@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.credit.service.CreditService;
 import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
@@ -45,6 +46,7 @@ public class ReservationService {
     private final ReservationEquipmentService reservationEquipmentService;
     private final ReservationEquipmentRepository reservationEquipmentRepository;
     private final PaymentRepository paymentRepository;
+    private final CreditService creditService;
 
     // 운영 시간
     private static final LocalTime OPEN_TIME = LocalTime.of(9, 0);
@@ -320,8 +322,8 @@ public class ReservationService {
                 // 환불 요청
                 payment.requestRefund();
 
-                // 실제 결제 금액만큼 회원 크레딧 복구
-                member.restoreCredit(payment.getAmount());
+                // 크레딧 반환 및 거래 원장 저장
+                creditService.refundReservationCredit(member, reservation, payment.getAmount());
 
                 // 환불 완료 처리
                 payment.refund(now);
