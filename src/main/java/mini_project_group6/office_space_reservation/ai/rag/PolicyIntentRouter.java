@@ -40,8 +40,8 @@ public class PolicyIntentRouter {
     private static final List<String> PAYMENT_KW = List.of("환불", "위약금", "pro", "등급", "무료", "요금");
     private static final List<String> BOOKING_KW =
             List.of(
-                    "운영시간", "몇 시", "시까지", "20시", "21시", "30분", "5시간", "14일", "사전 예약", "최대 이용",
-                    "최대 몇 시간", "겹치", "1인 좌석", "건수 제한", "한 달");
+                    "운영시간", "몇 시", "시까지", "20시", "21시", "30분", "5시간", "14일", "사전 예약", "예약 변경",
+                    "최대 이용", "최대 몇 시간", "겹치", "1인 좌석", "건수 제한", "한 달");
 
     public RouteDecision route(String rawMessage) {
         if (rawMessage == null || rawMessage.isBlank()) {

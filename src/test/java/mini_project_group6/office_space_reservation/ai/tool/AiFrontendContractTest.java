@@ -107,6 +107,144 @@ class AiFrontendContractTest {
     }
 
     @Test
+    void prepareBooking_validatesBookingTimeRulesFailFast() {
+        LocalDate tomorrow = LocalDate.now(KST).plusDays(1);
+        LocalDate yesterday = LocalDate.now(KST).minusDays(1);
+
+        // 1) 이미 지난/시작한 시간 차단
+        try (AiTraceContext trace = AiTraceContext.start(1L, "1:time-past")) {
+            Object raw =
+                    safeTools.prepareBooking(
+                            List.of(new BookingItemRequest(201L, 1)),
+                            yesterday + "T14:00",
+                            yesterday + "T16:00",
+                            toolContext(1L, trace));
+            assertInvalidBookingTime(raw, trace, "이미 시작한 시간대");
+        }
+
+        // 2) 운영시간(09:00~21:00) 외 및 날짜 걸침 차단
+        try (AiTraceContext trace = AiTraceContext.start(1L, "1:time-closed")) {
+            Object raw =
+                    safeTools.prepareBooking(
+                            List.of(new BookingItemRequest(201L, 1)),
+                            tomorrow + "T20:00",
+                            tomorrow + "T22:00",
+                            toolContext(1L, trace));
+            assertInvalidBookingTime(raw, trace, "운영시간(09:00~21:00)");
+        }
+
+        // 3) 30분 단위 위반 차단
+        try (AiTraceContext trace = AiTraceContext.start(1L, "1:time-unit")) {
+            Object raw =
+                    safeTools.prepareBooking(
+                            List.of(new BookingItemRequest(201L, 1)),
+                            tomorrow + "T14:15",
+                            tomorrow + "T15:15",
+                            toolContext(1L, trace));
+            assertInvalidBookingTime(raw, trace, "30분 단위");
+        }
+
+        // 4) 최대 14일 사전 예약 기간 초과 차단
+        LocalDate over14Days = LocalDate.now(KST).plusDays(15);
+        try (AiTraceContext trace = AiTraceContext.start(1L, "1:time-advance")) {
+            Object raw =
+                    safeTools.prepareBooking(
+                            List.of(new BookingItemRequest(201L, 1)),
+                            over14Days + "T14:00",
+                            over14Days + "T16:00",
+                            toolContext(1L, trace));
+            assertInvalidBookingTime(raw, trace, "최대 14일");
+        }
+
+        // 5) 회의실 5시간 초과 차단 (6시간)
+        try (AiTraceContext trace = AiTraceContext.start(1L, "1:time-room-max")) {
+            Object raw =
+                    safeTools.prepareBooking(
+                            List.of(new BookingItemRequest(201L, 1)),
+                            tomorrow + "T10:00",
+                            tomorrow + "T16:00",
+                            toolContext(1L, trace));
+            assertInvalidBookingTime(raw, trace, "최대 5시간");
+        }
+
+        // 6) 1인 좌석 단독 6시간은 정상 허용
+        try (AiTraceContext trace = AiTraceContext.start(1L, "1:time-seat-6h")) {
+            Object raw =
+                    safeTools.prepareBooking(
+                            List.of(new BookingItemRequest(101L, 1)),
+                            tomorrow + "T10:00",
+                            tomorrow + "T16:00",
+                            toolContext(1L, trace));
+            assertThat(raw).isInstanceOf(PreparedActionDto.class);
+            assertThat(trace.getPreparedAction()).isNotNull();
+        }
+    }
+
+    private void assertInvalidBookingTime(
+            Object raw, AiTraceContext trace, String expectedMessageSnippet) {
+        assertThat(raw).isInstanceOf(ActionErrorDto.class);
+        ActionErrorDto err = (ActionErrorDto) raw;
+        assertThat(err.success()).isFalse();
+        assertThat(err.errorCode()).isEqualTo("INVALID_BOOKING_TIME");
+        assertThat(err.message()).contains(expectedMessageSnippet);
+        assertThat(trace.getPreparedAction()).isNull();
+    }
+
+    @Test
+    void prepareBooking_blocksConcurrentMultipleSpacesWithoutCreatingAction() {
+        LocalDate targetDate = LocalDate.now(KST).plusDays(3);
+
+        // 1) 서로 다른 2개 공간(좌석 101 + 회의실 201) 동시 예약 요청 차단
+        try (AiTraceContext trace = AiTraceContext.start(1L, "1:conv-multi-space")) {
+            Object raw =
+                    safeTools.prepareBooking(
+                            List.of(
+                                    new BookingItemRequest(101L, 1),
+                                    new BookingItemRequest(201L, 1)),
+                            targetDate + "T17:00",
+                            targetDate + "T18:00",
+                            toolContext(1L, trace));
+
+            assertThat(raw).isInstanceOf(ActionErrorDto.class);
+            ActionErrorDto err = (ActionErrorDto) raw;
+            assertThat(err.success()).isFalse();
+            assertThat(err.errorCode()).isEqualTo("CONCURRENT_BOOKING_NOT_ALLOWED");
+            assertThat(err.message()).contains("동시에 1건만");
+            assertThat(trace.getPreparedAction()).isNull();
+        }
+
+        // 2) 단일 좌석 수량 2건 동시 예약 요청도 차단
+        try (AiTraceContext trace = AiTraceContext.start(1L, "1:conv-multi-qty")) {
+            Object raw =
+                    safeTools.prepareBooking(
+                            List.of(new BookingItemRequest(101L, 2)),
+                            targetDate + "T17:00",
+                            targetDate + "T18:00",
+                            toolContext(1L, trace));
+
+            assertThat(raw).isInstanceOf(ActionErrorDto.class);
+            ActionErrorDto err = (ActionErrorDto) raw;
+            assertThat(err.errorCode()).isEqualTo("CONCURRENT_BOOKING_NOT_ALLOWED");
+            assertThat(trace.getPreparedAction()).isNull();
+        }
+
+        // 3) 단일 회의실 1건 + 공용 장비 1건 동반 예약은 정상 허용
+        try (AiTraceContext trace = AiTraceContext.start(1L, "1:conv-room-eq")) {
+            Object raw =
+                    safeTools.prepareBooking(
+                            List.of(
+                                    new BookingItemRequest(201L, 1),
+                                    new BookingItemRequest(301L, 1)),
+                            targetDate + "T17:00",
+                            targetDate + "T18:00",
+                            toolContext(1L, trace));
+
+            assertThat(raw).isInstanceOf(PreparedActionDto.class);
+            assertThat(trace.getPreparedAction()).isNotNull();
+        }
+    }
+
+    @Test
     void prepareBooking_blocksSuspendedUserWithoutCreatingAction() {
         LocalDate targetDate = LocalDate.now(KST).plusDays(3);
         try (AiTraceContext trace = AiTraceContext.start(3L, "3:conv-susp-block")) {
