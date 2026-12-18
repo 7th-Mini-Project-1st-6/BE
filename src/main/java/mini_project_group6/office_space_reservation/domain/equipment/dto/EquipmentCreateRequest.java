@@ -14,14 +14,16 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class EquipmentCreateRequest {
 
-    @NotBlank
-    @Size(max = 100)
+    @NotBlank(message = "장비 이름을 입력해 주세요.")
+    @Size(max = 100, message = "장비 이름은 100자 이하여야 합니다.")
     private String name;
 
-    @NotNull
-    @PositiveOrZero
-    @Digits(integer = 10, fraction = 2)
+    @NotNull(message = "30분당 이용 요금을 입력해 주세요.")
+    @PositiveOrZero(message = "30분당 이용 요금은 0원 이상이어야 합니다.")
+    @Digits(integer = 10, fraction = 2, message = "30분당 이용 요금은 10자리 이하여야 합니다.")
     private Long pricePer30min;
 
-    @NotNull @PositiveOrZero private Integer totalQuantity;
+    @NotNull(message = "보유 수량을 입력해 주세요.")
+    @PositiveOrZero(message = "보유 수량은 0개 이상이어야 합니다.")
+    private Integer totalQuantity;
 }
