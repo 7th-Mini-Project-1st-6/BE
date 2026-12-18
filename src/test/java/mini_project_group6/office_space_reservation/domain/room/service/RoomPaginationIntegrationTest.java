@@ -141,7 +141,7 @@ class RoomPaginationIntegrationTest {
         reservation.confirm(LocalDateTime.now());
         reservationRepository.saveAndFlush(reservation);
 
-        RoomPageResponse response = roomService.getAvailableRooms(startAt, endAt, 4, 0, 1);
+        RoomPageResponse response = roomService.getAvailableRooms(startAt, endAt, 4, null, 0, 1);
 
         assertThat(response.getContent())
                 .extracting(RoomResponse::getId)
@@ -156,7 +156,7 @@ class RoomPaginationIntegrationTest {
 
         reservationRepository.saveAndFlush(createReservation(roomA));
 
-        RoomPageResponse response = roomService.getAvailableRooms(startAt, endAt, 4, 0, 9);
+        RoomPageResponse response = roomService.getAvailableRooms(startAt, endAt, 4, null, 0, 9);
 
         assertThat(response.getContent())
                 .extracting(RoomResponse::getId)
@@ -166,7 +166,7 @@ class RoomPaginationIntegrationTest {
     @Test
     void insufficientCapacityIsExcluded() {
 
-        RoomPageResponse response = roomService.getAvailableRooms(startAt, endAt, 10, 0, 9);
+        RoomPageResponse response = roomService.getAvailableRooms(startAt, endAt, 10, null, 0, 9);
 
         assertThat(response.getContent())
                 .extracting(RoomResponse::getId)
@@ -177,7 +177,7 @@ class RoomPaginationIntegrationTest {
     void durationOverFiveHoursAllowsOnlySeats() {
 
         RoomPageResponse response =
-                roomService.getAvailableRooms(startAt, startAt.plusHours(6), 1, 0, 9);
+                roomService.getAvailableRooms(startAt, startAt.plusHours(6), 1, null, 0, 9);
 
         assertThat(response.getContent())
                 .extracting(RoomResponse::getId)
@@ -246,6 +246,49 @@ class RoomPaginationIntegrationTest {
                         2500L,
                         List.of(),
                         "페이징 테스트 공간"));
+    }
+
+    // 이름 검색 및 페이징
+    @Test
+    void filtersAvailableRoomsByNameIgnoringCase() {
+
+        String keyword =
+                roomB.getName().substring(0, roomB.getName().length() - 1).toUpperCase(Locale.ROOT);
+
+        RoomPageResponse response = roomService.getAvailableRooms(startAt, endAt, 6, keyword, 0, 1);
+
+        assertThat(response.getContent())
+                .extracting(RoomResponse::getId)
+                .containsExactly(roomB.getId());
+
+        assertThat(response.getTotalElements()).isEqualTo(1);
+        assertThat(response.getTotalPages()).isEqualTo(1);
+    }
+
+    // 이름과 인원 조건 동시 적용
+    @Test
+    void appliesBothAvailableRoomSearchConditions() {
+
+        RoomPageResponse response =
+                roomService.getAvailableRooms(startAt, endAt, 10, roomA.getName(), 0, 9);
+
+        assertThat(response.getContent()).isEmpty();
+        assertThat(response.getTotalElements()).isZero();
+    }
+
+    // 이름이 일치해도 예약된 공간은 제외
+    @Test
+    void excludesReservedRoomMatchingSearchKeyword() {
+
+        Reservation reservation = createReservation(roomA);
+        reservation.confirm(LocalDateTime.now());
+        reservationRepository.saveAndFlush(reservation);
+
+        RoomPageResponse response =
+                roomService.getAvailableRooms(startAt, endAt, 4, roomA.getName(), 0, 9);
+
+        assertThat(response.getContent()).isEmpty();
+        assertThat(response.getTotalElements()).isZero();
     }
 
     private Reservation createReservation(Room room) {

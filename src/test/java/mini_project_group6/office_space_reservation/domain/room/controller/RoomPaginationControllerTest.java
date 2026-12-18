@@ -100,7 +100,7 @@ class RoomPaginationControllerTest {
 
         LocalDateTime endAt = startAt.plusHours(2);
 
-        when(roomService.getAvailableRooms(startAt, endAt, 4, 0, 5))
+        when(roomService.getAvailableRooms(startAt, endAt, 4, null, 0, 5))
                 .thenReturn(createPageResponse(0, 5, 1));
 
         mockMvc.perform(
@@ -115,7 +115,7 @@ class RoomPaginationControllerTest {
                 .andExpect(jsonPath("$.page").value(0))
                 .andExpect(jsonPath("$.size").value(5));
 
-        verify(roomService).getAvailableRooms(startAt, endAt, 4, 0, 5);
+        verify(roomService).getAvailableRooms(startAt, endAt, 4, null, 0, 5);
     }
 
     @Test
@@ -128,6 +128,27 @@ class RoomPaginationControllerTest {
                 .andExpect(jsonPath("$.content[0].capacity").value(6));
 
         verify(roomService).getRooms(6, "회의실", 0, 9);
+    }
+
+    @Test
+    void getAvailableRoomsSupportsNameFilter() throws Exception {
+
+        LocalDateTime startAt = LocalDateTime.of(2026, 12, 20, 10, 0);
+        LocalDateTime endAt = startAt.plusHours(2);
+
+        when(roomService.getAvailableRooms(startAt, endAt, 6, "회의실", 0, 9))
+                .thenReturn(createPageResponse(0, 9, 1));
+
+        mockMvc.perform(
+                        get("/api/rooms/available")
+                                .param("startAt", startAt.toString())
+                                .param("endAt", endAt.toString())
+                                .param("headCount", "6")
+                                .param("q", "회의실"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray());
+
+        verify(roomService).getAvailableRooms(startAt, endAt, 6, "회의실", 0, 9);
     }
 
     private RoomPageResponse createPageResponse(int page, int size, long total) {
