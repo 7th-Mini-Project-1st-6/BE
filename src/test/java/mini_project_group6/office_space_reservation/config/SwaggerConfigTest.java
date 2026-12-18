@@ -2,6 +2,7 @@ package mini_project_group6.office_space_reservation.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,6 +50,22 @@ class SwaggerConfigTest {
         result.andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("공유오피스 예약 API"))
                 .andExpect(jsonPath("$.paths['/api/equipment'].post.summary").value("장비 등록"));
+    }
+
+    @Test
+    @DisplayName("Swagger 화면과 API 문서도 보안 필터를 거쳐 보안 헤더가 붙는다")
+    void swaggerSecurityHeaders() throws Exception {
+        // given
+        String[] urls = {"/swagger-ui/index.html", "/v3/api-docs"};
+
+        for (String url : urls) {
+            // when
+            ResultActions result = mockMvc.perform(get(url));
+
+            // then
+            result.andExpect(status().isOk())
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+        }
     }
 
     @Test
