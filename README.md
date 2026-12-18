@@ -39,6 +39,21 @@ SPRING_PROFILES_ACTIVE=lite ./gradlew bootRun
 
 > IntelliJ IDEA에서는 `Application.java`의 실행 버튼(▶)을 누르면 기본 `test`(H2) 프로필로 바로 기동됩니다.
 
+#### 테스트 데이터 넣고 실행 (`seed` 프로필)
+`seed` 프로필을 함께 켜면 서버가 시작할 때 `DataInitRunner`가 테스트 데이터를 넣습니다. H2는 서버를 끄면 데이터가 사라지므로 실행할 때마다 새로 들어갑니다. `user01`이 이미 있으면 넣지 않습니다.
+
+- **IntelliJ**: Run → Edit Configurations → `Application`을 복사(Copy Configuration) → 이름 `Application (seed)` → **Active profiles**에 `test,seed` 입력
+- **터미널**: `./gradlew bootRun --args='--spring.profiles.active=test,seed'`
+
+| 데이터 | 내용 |
+|---|---|
+| 회원 12명 | `user01`~`user12`, 비밀번호 모두 `test1234!`. `user01`~`user08`은 BASIC, `user09`~`user12`는 PRO. 모두 크레딧 100,000 |
+| 회의실 12개 | 회의실 6개(회의실 A~D, 세미나실 E, 대회의실 F / 4~20인), 1인 좌석 6개(좌석 1~6) |
+| 장비 6개 | 빔프로젝터(3), 화상회의 카메라(2), 무선 마이크(4), 이동식 화이트보드(5), 노트북(2), 모니터(4) |
+| 예약 3건 (실행한 다음 날) | `user01` 회의실 C 10:00~12:00 + 빔프로젝터 1개, 결제 완료(**확정**)<br>`user09` 좌석 1 13:00~15:00, PRO 좌석 무료(**확정**)<br>`user02` 회의실 A 15:00~16:00(**결제 대기**) |
+
+관리자 계정은 시드와 상관없이 `admin` / `admin1234`입니다.
+
 ---
 
 ## Swagger API 문서 이용 방법
