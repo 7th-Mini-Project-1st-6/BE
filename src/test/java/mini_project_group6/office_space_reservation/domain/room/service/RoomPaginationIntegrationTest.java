@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
@@ -181,6 +182,57 @@ class RoomPaginationIntegrationTest {
         assertThat(response.getContent())
                 .extracting(RoomResponse::getId)
                 .containsExactly(seat.getId());
+    }
+
+    @Test
+    void filtersRoomsByHeadCountBeforePagination() {
+
+        RoomPageResponse response = roomService.getRooms(10, null, 0, 1);
+
+        assertThat(response.getContent())
+                .extracting(RoomResponse::getId)
+                .containsExactly(roomB.getId());
+
+        assertThat(response.getTotalElements()).isEqualTo(2);
+        assertThat(response.getTotalPages()).isEqualTo(2);
+    }
+
+    @Test
+    void filtersRoomsByNameIgnoringCase() {
+
+        String keyword =
+                roomA.getName().substring(0, roomA.getName().length() - 1).toUpperCase(Locale.ROOT);
+
+        RoomPageResponse response = roomService.getRooms(null, keyword, 0, 9);
+
+        assertThat(response.getContent())
+                .extracting(RoomResponse::getId)
+                .containsExactly(roomA.getId());
+    }
+
+    @Test
+    void appliesBothSearchConditions() {
+
+        RoomPageResponse response = roomService.getRooms(10, roomA.getName(), 0, 9);
+
+        assertThat(response.getContent()).isEmpty();
+        assertThat(response.getTotalElements()).isZero();
+    }
+
+    @Test
+    void excludesInactiveRoomsFromSearch() {
+
+        RoomPageResponse response = roomService.getRooms(null, "ROOM-", 0, 100);
+
+        assertThat(response.getTotalElements()).isEqualTo(4);
+        assertThat(response.getContent()).allMatch(RoomResponse::isActive);
+    }
+
+    @Test
+    void rejectsInvalidHeadCount() {
+
+        assertBadRequest(() -> roomService.getRooms(0, null, 0, 9));
+        assertBadRequest(() -> roomService.getRooms(-1, null, 0, 9));
     }
 
     private Room createRoom(RoomType roomType, int capacity) {

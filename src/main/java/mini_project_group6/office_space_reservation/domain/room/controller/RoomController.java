@@ -48,13 +48,15 @@ public class RoomController {
     }
 
     @SecurityRequirements
-    @Operation(summary = "회의실 목록 조회", description = "삭제한 회의실을 제외하고 페이징하여 조회합니다. 페이지 번호는 0부터 시작합니다.")
+    @Operation(summary = "회의실 목록 조회", description = "공간 이름과 최소 수용 인원으로 검색하며 페이징하여 조회합니다.")
     @GetMapping
     public ResponseEntity<RoomPageResponse> getRooms(
+            @RequestParam(required = false) Integer headCount,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "9") int size) {
 
-        return ResponseEntity.ok(roomService.getRooms(page, size));
+        return ResponseEntity.ok(roomService.getRooms(headCount, q, page, size));
     }
 
     @SecurityRequirements

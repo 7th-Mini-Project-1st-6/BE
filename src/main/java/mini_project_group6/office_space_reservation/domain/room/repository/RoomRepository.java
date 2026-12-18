@@ -68,4 +68,15 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
             AND r.isActive = true
             """)
     Optional<Room> findActiveRoomForUpdate(@Param("id") Long id);
+
+    // 검색 조건에 따른 활성 공간 페이징 조회
+    @Query(
+            """
+            SELECT r FROM Room r
+            WHERE r.isActive = true
+            AND (:headCount IS NULL OR r.capacity >= :headCount)
+            AND (:q IS NULL OR LOCATE(LOWER(:q), LOWER(r.name)) > 0)
+            """)
+    Page<Room> searchRooms(
+            @Param("headCount") Integer headCount, @Param("q") String q, Pageable pageable);
 }

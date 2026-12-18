@@ -109,6 +109,28 @@ public class RoomService {
         return roomRepository.findAllByIsActiveTrue().stream().map(this::toResponse).toList();
     }
 
+    // 검색 조건에 따른 회의실 목록 페이징 조회
+    @Transactional(readOnly = true)
+    public RoomPageResponse getRooms(Integer headCount, String q, int page, int size) {
+
+        if (headCount != null && headCount <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이용 인원은 1명 이상이어야 합니다.");
+        }
+
+        String keyword = q == null || q.isBlank() ? null : q.trim();
+
+        if (headCount == null && keyword == null) {
+            return getRooms(page, size);
+        }
+
+        Pageable pageable = createPageable(page, size);
+
+        Page<RoomResponse> result =
+                roomRepository.searchRooms(headCount, keyword, pageable).map(this::toResponse);
+
+        return new RoomPageResponse(result);
+    }
+
     // 공간 상세 조회
     @Transactional(readOnly = true)
     public RoomResponse getRoom(Long roomId) {
