@@ -64,6 +64,7 @@ public class MemberService {
                         request.getName(),
                         email,
                         normalizePhone(request.getPhone()));
+        member.updateProfile(request.getNickname(), null);
 
         try {
             return memberRepository.saveAndFlush(member);
