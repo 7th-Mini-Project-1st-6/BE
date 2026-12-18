@@ -3,9 +3,7 @@ package mini_project_group6.office_space_reservation.domain.room.service;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
 import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationRepository;
@@ -152,37 +150,19 @@ public class RoomService {
         return new RoomPageResponse(result);
     }
 
-    // 가용 회의실 목록 조회
-    @Transactional(readOnly = true)
-    public List<RoomResponse> getAvailableRooms(
-            LocalDateTime startAt, LocalDateTime endAt, Integer headCount) {
-
-        validateSearchCondition(startAt, endAt, headCount);
-
-        Set<Long> reservedRoomIds =
-                new HashSet<>(
-                        reservationRepository.findReservedRoomIds(
-                                startAt,
-                                endAt,
-                                List.of(
-                                        ReservationStatus.CONFIRMED,
-                                        ReservationStatus.CHECKED_IN)));
-
-        long durationMinutes = Duration.between(startAt, endAt).toMinutes();
-
-        return roomRepository.findAllByIsActiveTrueAndCapacityGreaterThanEqual(headCount).stream()
-                .filter(room -> !reservedRoomIds.contains(room.getId()))
-                .filter(room -> room.getRoomType() == RoomType.SEAT || durationMinutes <= 300)
-                .map(this::toResponse)
-                .toList();
-    }
-
     // 가용 회의실 목록 페이징 조회
     @Transactional(readOnly = true)
     public RoomPageResponse getAvailableRooms(
-            LocalDateTime startAt, LocalDateTime endAt, Integer headCount, int page, int size) {
+            LocalDateTime startAt,
+            LocalDateTime endAt,
+            Integer headCount,
+            String q,
+            int page,
+            int size) {
 
         validateSearchCondition(startAt, endAt, headCount);
+
+        String keyword = q == null || q.isBlank() ? null : q.trim();
 
         Pageable pageable = createPageable(page, size);
 
@@ -194,6 +174,7 @@ public class RoomService {
                                 startAt,
                                 endAt,
                                 headCount,
+                                keyword,
                                 durationMinutes,
                                 RoomType.SEAT,
                                 List.of(ReservationStatus.CONFIRMED, ReservationStatus.CHECKED_IN),

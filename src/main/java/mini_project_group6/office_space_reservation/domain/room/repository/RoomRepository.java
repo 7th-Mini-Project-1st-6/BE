@@ -38,6 +38,7 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
             SELECT r FROM Room r
             WHERE r.isActive = true
             AND r.capacity >= :headCount
+            AND (:q IS NULL OR LOCATE(LOWER(:q), LOWER(r.name)) > 0)
             AND (r.roomType = :seatType OR :durationMinutes <= 300)
             AND NOT EXISTS (
                 SELECT res.id FROM Reservation res
@@ -51,6 +52,7 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
             @Param("startAt") LocalDateTime startAt,
             @Param("endAt") LocalDateTime endAt,
             @Param("headCount") Integer headCount,
+            @Param("q") String q,
             @Param("durationMinutes") long durationMinutes,
             @Param("seatType") RoomType seatType,
             @Param("statuses") Collection<ReservationStatus> statuses,

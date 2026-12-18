@@ -72,17 +72,18 @@ public class RoomController {
             summary = "빈 회의실 검색",
             description =
                     "startAt부터 endAt까지 확정·입실 예약과 겹치지 않고, "
-                            + "수용 인원이 headCount 이상인 회의실을 페이징하여 조회합니다. "
+                            + "수용 인원이 headCount 이상이며 이름에 q가 포함된 회의실을 페이징하여 조회합니다. "
                             + "회의실(좌석 제외)은 5시간 이하만 검색됩니다.")
     @GetMapping("/available")
     public ResponseEntity<RoomPageResponse> getAvailableRooms(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startAt,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endAt,
             @RequestParam Integer headCount,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "9") int size) {
 
         return ResponseEntity.ok(
-                roomService.getAvailableRooms(startAt, endAt, headCount, page, size));
+                roomService.getAvailableRooms(startAt, endAt, headCount, q, page, size));
     }
 }
