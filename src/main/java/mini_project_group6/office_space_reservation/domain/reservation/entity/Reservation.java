@@ -55,12 +55,16 @@ public class Reservation {
     @Column(name = "end_at", nullable = false)
     private LocalDateTime endAt;
 
+    // 최초 예약 및 변경 이력 중 가장 이른 시작 시각
+    @Column(name = "earliest_start_at")
+    private LocalDateTime earliestStartAt;
+
     // 예약 상태
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ReservationStatus status;
 
-    // 예약 신청 당시 회원 등급
+    // 예약 신청 시점의 등급으로 초기화하며, 예약 확정 시점의 등급으로 고정
     @Enumerated(EnumType.STRING)
     @Column(name = "plan_at_booking", nullable = false, length = 10)
     private MemberGrade planAtBooking;
@@ -110,6 +114,7 @@ public class Reservation {
         this.attendeeCount = attendeeCount;
         this.startAt = startAt;
         this.endAt = endAt;
+        this.earliestStartAt = startAt;
         this.planAtBooking = planAtBooking;
         this.totalAmount = totalAmount;
         this.status = ReservationStatus.PENDING_PAYMENT;
@@ -123,6 +128,13 @@ public class Reservation {
 
         this.status = ReservationStatus.CONFIRMED;
         this.confirmedAt = confirmedAt;
+    }
+
+    // 확정 시점의 회원 등급을 저장하여 예약 확정
+    public void confirm(LocalDateTime confirmedAt, MemberGrade confirmedGrade) {
+
+        confirm(confirmedAt);
+        this.planAtBooking = confirmedGrade;
     }
 
     // 예약 취소
@@ -197,9 +209,17 @@ public class Reservation {
             throw new IllegalStateException("변경할 수 없는 예약 상태입니다.");
         }
 
-        if (!now.isBefore(this.startAt)) {
-            throw new IllegalStateException("예약 시작 이후에는 변경할 수 없습니다.");
+        // 기존 예약과 변경 후 예약 모두 시작까지 24시간 이상 남아야 함
+        LocalDateTime changeDeadline = now.plusHours(24);
+
+        if (this.startAt.isBefore(changeDeadline) || startAt.isBefore(changeDeadline)) {
+            throw new IllegalStateException("기존 예약과 변경 후 예약 모두 시작까지 24시간 이상 남아 있어야 합니다.");
         }
+
+        // 가장 이른 예약 시작 시각 유지
+        LocalDateTime earliest = getEarliestStartAt();
+
+        this.earliestStartAt = startAt.isBefore(earliest) ? startAt : earliest;
 
         this.room = room;
         this.title = title;
@@ -207,5 +227,10 @@ public class Reservation {
         this.startAt = startAt;
         this.endAt = endAt;
         this.totalAmount = totalAmount;
+    }
+
+    // 크레딧 반환 기준 계산에 사용할 가장 이른 시작 시각
+    public LocalDateTime getEarliestStartAt() {
+        return earliestStartAt != null ? earliestStartAt : startAt;
     }
 }

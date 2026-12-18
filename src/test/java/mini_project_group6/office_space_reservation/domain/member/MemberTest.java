@@ -185,4 +185,214 @@ class MemberTest {
             member.recordNoShow(now);
         }
     }
+
+    // 정상적인 크레딧 충전 검증
+    @Test
+    void chargeCreditSuccess() {
+
+        Member member = new Member("test-user", "password");
+
+        member.chargeCredit(50000L);
+
+        assertEquals(50000L, member.getCreditBalance());
+    }
+
+    // 최대 충전 한도까지 충전 허용
+    @Test
+    void chargeCreditExactlyAtLimit() {
+
+        Member member = new Member("test-user", "password");
+
+        member.chargeCredit(90000L);
+        member.chargeCredit(10000L);
+
+        assertEquals(100000L, member.getCreditBalance());
+    }
+
+    // 충전 후 최대 보유 한도 초과 방지
+    @Test
+    void cannotChargeCreditOverLimit() {
+
+        Member member = new Member("test-user", "password");
+
+        member.chargeCredit(90000L);
+
+        assertThrows(IllegalStateException.class, () -> member.chargeCredit(10001L));
+
+        assertEquals(90000L, member.getCreditBalance());
+    }
+
+    // 0 이하의 크레딧 충전 방지
+    @Test
+    void cannotChargeInvalidAmount() {
+
+        Member member = new Member("test-user", "password");
+
+        assertThrows(IllegalArgumentException.class, () -> member.chargeCredit(0L));
+
+        assertThrows(IllegalArgumentException.class, () -> member.chargeCredit(-1000L));
+
+        assertEquals(0L, member.getCreditBalance());
+    }
+
+    // 예약 반환으로 최대 충전 한도를 초과하는 것은 허용
+    @Test
+    void refundCanExceedChargeLimit() {
+
+        Member member = new Member("test-user", "password");
+
+        member.chargeCredit(100000L);
+        member.restoreCredit(5000L);
+
+        assertEquals(105000L, member.getCreditBalance());
+    }
+
+    // 반환으로 충전 한도를 초과한 회원의 추가 충전 방지
+    @Test
+    void cannotChargeWhenBalanceExceedsLimit() {
+
+        Member member = new Member("test-user", "password");
+
+        member.chargeCredit(100000L);
+        member.restoreCredit(5000L);
+
+        assertThrows(IllegalStateException.class, () -> member.chargeCredit(1L));
+
+        assertEquals(105000L, member.getCreditBalance());
+
+        // 잔액이 한도 미만으로 내려가면 다시 충전 가능
+        member.deductCredit(10000L);
+        member.chargeCredit(5000L);
+
+        assertEquals(100000L, member.getCreditBalance());
+    }
+
+    // Pro 활성화 시 전환일 포함 30일 이용 기간 설정
+    @Test
+    void activateProSuccess() {
+
+        Member member = new Member("pro-user", "password");
+
+        LocalDateTime now = LocalDateTime.of(2026, 12, 18, 15, 30);
+
+        member.activatePro(now);
+
+        assertEquals(MemberGrade.PRO, member.getGrade());
+        assertEquals(now, member.getProStartedAt());
+
+        assertEquals(LocalDateTime.of(2027, 1, 17, 0, 0), member.getProExpiresAt());
+
+        assertTrue(member.isProActive(now));
+    }
+
+    // 가입 시각과 관계없이 만료 시각은 동일한 날짜의 자정
+    @Test
+    void proExpirationDoesNotDependOnActivationHour() {
+
+        Member first = new Member("first-user", "password");
+        Member second = new Member("second-user", "password");
+
+        first.activatePro(LocalDateTime.of(2026, 12, 18, 0, 1));
+
+        second.activatePro(LocalDateTime.of(2026, 12, 18, 23, 59));
+
+        assertEquals(first.getProExpiresAt(), second.getProExpiresAt());
+    }
+
+    // Pro 만료 직전까지 이용 가능
+    @Test
+    void proIsActiveBeforeExpiration() {
+
+        Member member = new Member("pro-user", "password");
+
+        member.activatePro(LocalDateTime.of(2026, 12, 18, 10, 0));
+
+        LocalDateTime beforeExpiration = member.getProExpiresAt().minusSeconds(1);
+
+        assertTrue(member.isProActive(beforeExpiration));
+
+        assertEquals(MemberGrade.PRO, member.getEffectiveGrade(beforeExpiration));
+
+        assertFalse(member.expireProIfNeeded(beforeExpiration));
+    }
+
+    // 정확한 만료 시각부터 Basic 등급 적용
+    @Test
+    void proExpiresExactlyAtMidnight() {
+
+        Member member = new Member("pro-user", "password");
+
+        member.activatePro(LocalDateTime.of(2026, 12, 18, 10, 0));
+
+        LocalDateTime expiresAt = member.getProExpiresAt();
+
+        assertFalse(member.isProActive(expiresAt));
+
+        assertEquals(MemberGrade.BASIC, member.getEffectiveGrade(expiresAt));
+
+        // 스케줄러 실행 전에는 저장 등급이 PRO일 수 있음
+        assertEquals(MemberGrade.PRO, member.getGrade());
+
+        assertTrue(member.expireProIfNeeded(expiresAt));
+
+        assertEquals(MemberGrade.BASIC, member.getGrade());
+    }
+
+    // Pro 이용 기간 중 중복 활성화 방지
+    @Test
+    void cannotActivateProWhileActive() {
+
+        Member member = new Member("pro-user", "password");
+
+        LocalDateTime now = LocalDateTime.of(2026, 12, 18, 10, 0);
+
+        member.activatePro(now);
+
+        LocalDateTime originalExpiration = member.getProExpiresAt();
+
+        assertThrows(IllegalStateException.class, () -> member.activatePro(now.plusDays(1)));
+
+        assertEquals(originalExpiration, member.getProExpiresAt());
+    }
+
+    // Pro 만료 이후 신규 이용 기간 생성 가능
+    @Test
+    void canActivateProAgainAfterExpiration() {
+
+        Member member = new Member("pro-user", "password");
+
+        member.activatePro(LocalDateTime.of(2026, 12, 18, 10, 0));
+
+        member.expireProIfNeeded(member.getProExpiresAt());
+
+        LocalDateTime reactivationTime = LocalDateTime.of(2027, 1, 20, 14, 0);
+
+        member.activatePro(reactivationTime);
+
+        assertEquals(MemberGrade.PRO, member.getGrade());
+
+        assertEquals(reactivationTime, member.getProStartedAt());
+
+        assertEquals(LocalDateTime.of(2027, 2, 19, 0, 0), member.getProExpiresAt());
+    }
+
+    // 반복 만료 처리 시 회원 상태 및 크레딧 유지
+    @Test
+    void proExpirationDoesNotDeductCredit() {
+
+        Member member = new Member("pro-user", "password");
+
+        member.chargeCredit(100000L);
+
+        member.activatePro(LocalDateTime.of(2026, 12, 18, 10, 0));
+
+        LocalDateTime expiresAt = member.getProExpiresAt();
+
+        assertTrue(member.expireProIfNeeded(expiresAt));
+
+        assertFalse(member.expireProIfNeeded(expiresAt.plusDays(1)));
+
+        assertEquals(MemberGrade.BASIC, member.getGrade());
+        assertEquals(100000L, member.getCreditBalance());
+    }
 }

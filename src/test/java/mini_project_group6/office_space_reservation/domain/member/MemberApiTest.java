@@ -132,33 +132,45 @@ class MemberApiTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
+    // Pro 전환 시 이용료 차감 및 이용 기간 생성 검증
     @Test
-    @DisplayName("로그인한 회원은 자신의 등급을 PRO로 바꿀 수 있다")
+    @DisplayName("99,000크레딧을 차감하고 Pro 회원으로 전환한다")
     void changeGradeToPro() throws Exception {
-        // given
+
         String token = signupAndGetToken(uniqueUsername());
 
-        // when
-        ResultActions result = changeGrade(token, "{\"grade\": \"PRO\"}");
+        chargeCredit(token, 100000L);
 
-        // then
-        result.andExpect(status().isOk()).andExpect(jsonPath("$.grade").value("PRO"));
+        changeGrade(token, "{\"grade\": \"PRO\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grade").value("PRO"))
+                .andExpect(jsonPath("$.creditBalance").value(1000))
+                .andExpect(jsonPath("$.proActive").value(true))
+                .andExpect(jsonPath("$.proStartedAt").exists())
+                .andExpect(jsonPath("$.proExpiresAt").exists());
+
         mockMvc.perform(get("/api/members/me").header("Authorization", "Bearer " + token))
-                .andExpect(jsonPath("$.grade").value("PRO"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grade").value("PRO"))
+                .andExpect(jsonPath("$.creditBalance").value(1000));
     }
 
+    // 중도 해지 요청 시 기존 Pro 이용 기간 및 잔액 유지
     @Test
-    @DisplayName("PRO 회원은 BASIC으로 되돌릴 수 있다")
-    void changeGradeBackToBasic() throws Exception {
-        // given
+    @DisplayName("Pro 중도 해지 요청에도 만료일까지 혜택을 유지한다")
+    void keepsProUntilExpiration() throws Exception {
+
         String token = signupAndGetToken(uniqueUsername());
+
+        chargeCredit(token, 100000L);
+
         changeGrade(token, "{\"grade\": \"PRO\"}").andExpect(status().isOk());
 
-        // when
-        ResultActions result = changeGrade(token, "{\"grade\": \"BASIC\"}");
-
-        // then
-        result.andExpect(status().isOk()).andExpect(jsonPath("$.grade").value("BASIC"));
+        changeGrade(token, "{\"grade\": \"BASIC\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grade").value("PRO"))
+                .andExpect(jsonPath("$.proActive").value(true))
+                .andExpect(jsonPath("$.creditBalance").value(1000));
     }
 
     @ParameterizedTest(name = "[{0}]")
@@ -229,6 +241,44 @@ class MemberApiTest {
         grade.andExpect(status().isUnauthorized());
     }
 
+    // 잔액 부족 시 Pro 가입 거부
+    @Test
+    void cannotUpgradeWithInsufficientCredit() throws Exception {
+
+        String token = signupAndGetToken(uniqueUsername());
+
+        chargeCredit(token, 98999L);
+
+        changeGrade(token, "{\"grade\": \"PRO\"}").andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/members/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grade").value("BASIC"))
+                .andExpect(jsonPath("$.creditBalance").value(98999))
+                .andExpect(jsonPath("$.proActive").value(false));
+    }
+
+    // Pro 이용 기간 중 중복 구매 및 차감 방지
+    @Test
+    void cannotPurchaseProTwice() throws Exception {
+
+        String token = signupAndGetToken(uniqueUsername());
+
+        chargeCredit(token, 100000L);
+
+        changeGrade(token, "{\"grade\": \"PRO\"}").andExpect(status().isOk());
+
+        // 재차 구매할 수 있는 충분한 크레딧 지급
+        chargeCredit(token, 99000L);
+
+        changeGrade(token, "{\"grade\": \"PRO\"}").andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/members/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grade").value("PRO"))
+                .andExpect(jsonPath("$.creditBalance").value(100000));
+    }
+
     private ResultActions changeGrade(String token, String body) throws Exception {
         var request =
                 patch("/api/members/me/grade")
@@ -267,5 +317,20 @@ class MemberApiTest {
 
     private static String uniqueUsername() {
         return "member-" + UUID.randomUUID().toString().substring(0, 12);
+    }
+
+    // Pro 이용권 구매를 위한 테스트 크레딧 충전
+    private void chargeCredit(String token, long amount) throws Exception {
+
+        mockMvc.perform(
+                        post("/api/credits/charge")
+                                .header("Authorization", "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"amount": %d}
+                                        """
+                                                .formatted(amount)))
+                .andExpect(status().isOk());
     }
 }

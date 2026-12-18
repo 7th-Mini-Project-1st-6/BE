@@ -3,15 +3,17 @@ package mini_project_group6.office_space_reservation.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.time.Duration;
 import mini_project_group6.office_space_reservation.auth.AuthProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.mock.env.MockEnvironment;
 
 class SecurityConfigTest {
 
@@ -45,23 +47,20 @@ class SecurityConfigTest {
 
     @Test
     @DisplayName("prod에서 환경변수를 빠뜨리면 변수 이름이 값으로 쓰이지 않고 빈 값이 된다")
-    void missingEnvironmentVariables() {
-        // given
-        ApplicationContextRunner runner =
-                new ApplicationContextRunner()
-                        .withInitializer(new ConfigDataApplicationContextInitializer())
-                        .withPropertyValues("spring.profiles.active=prod")
-                        .withUserConfiguration(PropertiesOnly.class);
+    void missingEnvironmentVariables() throws IOException {
+        // given: application-prod.yaml만 읽는다. 개발자 PC의 .env나 시스템 환경변수에 값이 있어도 영향받지 않는다.
+        MockEnvironment environment = new MockEnvironment();
+        new YamlPropertySourceLoader()
+                .load("prod", new ClassPathResource("application-prod.yaml"))
+                .forEach(environment.getPropertySources()::addLast);
 
-        // when & then
-        runner.run(context -> {
-            AuthProperties properties = context.getBean(AuthProperties.class);
-            assertThat(properties.jwtSecret()).isEmpty();
-            assertThat(properties.admin().username()).isEmpty();
-            assertThat(properties.admin().password()).isEmpty();
-        });
+        // when
+        AuthProperties properties =
+                Binder.get(environment).bind("app.auth", AuthProperties.class).get();
+
+        // then
+        assertThat(properties.jwtSecret()).isEmpty();
+        assertThat(properties.admin().username()).isEmpty();
+        assertThat(properties.admin().password()).isEmpty();
     }
-
-    @EnableConfigurationProperties(AuthProperties.class)
-    static class PropertiesOnly {}
 }

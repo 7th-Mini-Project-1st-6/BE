@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -64,6 +65,8 @@ class ReservationEquipmentIntegrationTest {
     private Equipment equipment;
     private LocalDateTime startAt;
     private LocalDateTime endAt;
+    // 운영정책 기준 시간대
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @BeforeEach
     void setUp() {
@@ -89,8 +92,8 @@ class ReservationEquipmentIntegrationTest {
                         new Equipment("프로젝터-" + UUID.randomUUID(), 2000L, 5));
 
         startAt =
-                LocalDateTime.now()
-                        .plusDays(1)
+                LocalDateTime.now(KST)
+                        .plusDays(2)
                         .withHour(10)
                         .withMinute(0)
                         .withSecond(0)
@@ -118,7 +121,7 @@ class ReservationEquipmentIntegrationTest {
                         totalAmount);
 
         if (confirmed) {
-            reservation.confirm(LocalDateTime.now());
+            reservation.confirm(LocalDateTime.now(KST));
         }
 
         reservationRepository.saveAndFlush(reservation);
@@ -180,7 +183,7 @@ class ReservationEquipmentIntegrationTest {
                                 MemberGrade.BASIC,
                                 44000L);
 
-                reservation.confirm(LocalDateTime.now());
+                reservation.confirm(LocalDateTime.now(KST));
 
                 reservationRepository.saveAndFlush(reservation);
 
@@ -458,9 +461,9 @@ class ReservationEquipmentIntegrationTest {
                 1, reservationEquipmentRepository.findAllByReservation_Id(response.getId()).size());
     }
 
-    // 예약 변경 시 장비 수량 및 총요금 변경
+    // 장비 수량 증가로 요금이 변경되는 경우 예약 변경 불가
     @Test
-    void updateReservationEquipmentAmount() {
+    void pendingReservationCannotIncreaseAmount() {
 
         var created = reservationService.createReservation(member.getMemberId(), createRequest(2));
 
@@ -473,29 +476,37 @@ class ReservationEquipmentIntegrationTest {
                         null,
                         List.of(new ReservationEquipmentRequest(equipment.getId(), 3)));
 
-        var updated =
-                reservationService.updateReservation(
-                        member.getMemberId(), created.getId(), request);
-        assertEquals(44000L, updated.getTotalAmount());
+        ResponseStatusException exception =
+                assertThrows(
+                        ResponseStatusException.class,
+                        () ->
+                                reservationService.updateReservation(
+                                        member.getMemberId(), created.getId(), request));
 
-        assertEquals(3, updated.getEquipments().get(0).quantity());
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+
+        assertEquals("요금이 달라지는 변경은 할 수 없습니다. 취소한 뒤 다시 예약해 주세요.", exception.getReason());
     }
 
-    // 장비 제거 시 공간 이용 요금만 유지
+    // 장비 제거로 요금이 감소하는 경우 예약 변경 불가
     @Test
-    void removeEquipmentAmount() {
+    void pendingReservationCannotDecreaseAmount() {
 
         var created = reservationService.createReservation(member.getMemberId(), createRequest(2));
 
         ReservationUpdateRequest request =
                 new ReservationUpdateRequest(null, null, null, null, null, List.of());
 
-        var updated =
-                reservationService.updateReservation(
-                        member.getMemberId(), created.getId(), request);
+        ResponseStatusException exception =
+                assertThrows(
+                        ResponseStatusException.class,
+                        () ->
+                                reservationService.updateReservation(
+                                        member.getMemberId(), created.getId(), request));
 
-        assertEquals(20000L, updated.getTotalAmount());
-        assertTrue(updated.getEquipments().isEmpty());
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+
+        assertEquals("요금이 달라지는 변경은 할 수 없습니다. 취소한 뒤 다시 예약해 주세요.", exception.getReason());
     }
 
     // 확정 예약의 요금 변경 제한
@@ -694,5 +705,23 @@ class ReservationEquipmentIntegrationTest {
         var responses = reservationService.getReservations(member.getMemberId());
 
         assertTrue(responses.isEmpty());
+    }
+
+    // 총요금이 동일한 예약 변경은 허용
+    @Test
+    void reservationCanBeUpdatedWithoutAmountChange() {
+
+        var created = reservationService.createReservation(member.getMemberId(), createRequest(2));
+
+        ReservationUpdateRequest request =
+                new ReservationUpdateRequest(null, "변경된 예약 제목", null, null, null, null);
+
+        var updated =
+                reservationService.updateReservation(
+                        member.getMemberId(), created.getId(), request);
+
+        assertEquals("변경된 예약 제목", updated.getTitle());
+        assertEquals(36000L, updated.getTotalAmount());
+        assertEquals(2, updated.getEquipments().get(0).quantity());
     }
 }

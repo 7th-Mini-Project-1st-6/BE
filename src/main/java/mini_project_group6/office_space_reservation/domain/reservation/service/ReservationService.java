@@ -3,10 +3,12 @@ package mini_project_group6.office_space_reservation.domain.reservation.service;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import mini_project_group6.office_space_reservation.domain.credit.service.CreditService;
 import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberGrade;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
@@ -45,10 +47,13 @@ public class ReservationService {
     private final ReservationEquipmentService reservationEquipmentService;
     private final ReservationEquipmentRepository reservationEquipmentRepository;
     private final PaymentRepository paymentRepository;
+    private final CreditService creditService;
 
     // 운영 시간
     private static final LocalTime OPEN_TIME = LocalTime.of(9, 0);
     private static final LocalTime CLOSE_TIME = LocalTime.of(21, 0);
+    // 운영정책 기준 시간대
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private static final int MAX_ADVANCE_DAYS = 14; // 최대 14일
     private static final int MAX_MEETING_MINUTES = 300; // 최대 5시간
@@ -75,7 +80,7 @@ public class ReservationService {
                                 new ResponseStatusException(
                                         HttpStatus.NOT_FOUND, "회의실을 찾을 수 없습니다."));
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
         LocalDateTime startAt = request.getStartAt();
         LocalDateTime endAt = request.getEndAt();
 
@@ -90,8 +95,11 @@ public class ReservationService {
                 reservationEquipmentService.validateEquipments(
                         room, request.getEquipments(), startAt, endAt, null);
 
+        // 예약 신청 시점의 유효 회원 등급
+        MemberGrade effectiveGrade = member.getEffectiveGrade(now);
+
         // 공간 이용 요금
-        Long roomAmount = calculateAmount(member.getGrade(), room, startAt, endAt);
+        Long roomAmount = calculateAmount(effectiveGrade, room, startAt, endAt);
 
         // 장비 대여 요금
         Long equipmentAmount =
@@ -113,7 +121,7 @@ public class ReservationService {
                         request.getAttendeeCount(),
                         startAt,
                         endAt,
-                        member.getGrade(),
+                        effectiveGrade,
                         totalAmount);
 
         // 무료 예약은 결제 없이 확정
@@ -165,7 +173,7 @@ public class ReservationService {
                                 new ResponseStatusException(
                                         HttpStatus.NOT_FOUND, "공간을 찾을 수 없습니다."));
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
 
         String title = request.title() != null ? request.title() : reservation.getTitle();
 
@@ -179,7 +187,23 @@ public class ReservationService {
 
         LocalDateTime endAt = request.endAt() != null ? request.endAt() : reservation.getEndAt();
 
+        // 회원 상태 및 이용 정지 여부 검증
         validateMember(member, now);
+
+        // 예약 변경 가능 시간 검증
+        validateReservationChangeTime(reservation.getStartAt(), startAt, now);
+
+        // Pro 이용 종료 후 기존 무료 좌석 예약 변경 제한
+        if (reservation.getStatus() == ReservationStatus.CONFIRMED
+                && reservation.getPlanAtBooking() == MemberGrade.PRO
+                && reservation.getRoom().getRoomType() == RoomType.SEAT
+                && reservation.getTotalAmount() == 0L
+                && !canUpdateProReservation(member, reservation, now)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Pro 이용 기간이 종료된 무료 좌석 예약은 변경할 수 없습니다. 취소만 가능합니다.");
+        }
+
         validateReservationTime(room, startAt, endAt, now);
         validateCapacity(room, attendeeCount);
 
@@ -232,9 +256,11 @@ public class ReservationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.", e);
         }
 
-        if (reservation.getStatus() == ReservationStatus.CONFIRMED
-                && !totalAmount.equals(reservation.getTotalAmount())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "요금이 변경되는 확정 예약은 수정할 수 없습니다.");
+        // 예약 변경 전후 총 이용 요금은 동일해야 함
+        if (!totalAmount.equals(reservation.getTotalAmount())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "요금이 달라지는 변경은 할 수 없습니다. 취소한 뒤 다시 예약해 주세요.");
         }
 
         try {
@@ -274,7 +300,7 @@ public class ReservationService {
                                 new ResponseStatusException(
                                         HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(KST);
 
         ReservationStatus previousStatus = reservation.getStatus();
 
@@ -296,14 +322,14 @@ public class ReservationService {
                                     new ResponseStatusException(
                                             HttpStatus.CONFLICT, "결제 완료 내역을 찾을 수 없습니다."));
 
-            // 예약 시작까지 24시간 이상 남은 경우 전액 환불
-            if (isRefundEligible(reservation.getStartAt(), now)) {
+            // 최초 예약 및 변경 이력 중 가장 이른 시작 시각 기준으로 환불
+            if (isRefundEligible(reservation.getEarliestStartAt(), now)) {
 
                 // 환불 요청
                 payment.requestRefund();
 
-                // 실제 결제 금액만큼 회원 크레딧 복구
-                member.restoreCredit(payment.getAmount());
+                // 크레딧 반환 및 거래 원장 저장
+                creditService.refundReservationCredit(member, reservation, payment.getAmount());
 
                 // 환불 완료 처리
                 payment.refund(now);
@@ -311,10 +337,10 @@ public class ReservationService {
         }
     }
 
-    // 전액 환불 가능 여부 판단
-    static boolean isRefundEligible(LocalDateTime startAt, LocalDateTime now) {
+    // 가장 이른 예약 시작 시각까지 24시간 이상 남은 경우 전액 반환
+    static boolean isRefundEligible(LocalDateTime earliestStartAt, LocalDateTime now) {
 
-        return !startAt.isBefore(now.plusHours(24));
+        return !earliestStartAt.isBefore(now.plusHours(24));
     }
 
     // 체크인
@@ -329,7 +355,7 @@ public class ReservationService {
                                         HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다."));
 
         try {
-            reservation.checkIn(LocalDateTime.now());
+            reservation.checkIn(LocalDateTime.now(KST));
         } catch (IllegalStateException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         }
@@ -421,15 +447,61 @@ public class ReservationService {
                         .toList();
 
         // 장비 재고 재검증 및 잠금
-        reservationEquipmentService.validateEquipments(
-                room,
-                equipmentRequests,
-                reservation.getStartAt(),
-                reservation.getEndAt(),
-                reservation.getId());
+        List<EquipmentSelection> equipmentSelections =
+                reservationEquipmentService.validateEquipments(
+                        room,
+                        equipmentRequests,
+                        reservation.getStartAt(),
+                        reservation.getEndAt(),
+                        reservation.getId());
 
-        // 모든 검증 통과 시 예약 확정
-        reservation.confirm(now);
+        // 예약 확정 시점의 유효 회원 등급
+        MemberGrade confirmedGrade = member.getEffectiveGrade(now);
+
+        // 확정 시점의 총 이용 요금 재계산
+        Long confirmedAmount;
+
+        try {
+            Long roomAmount =
+                    calculateAmount(
+                            confirmedGrade, room, reservation.getStartAt(), reservation.getEndAt());
+
+            Long equipmentAmount =
+                    reservationEquipmentService.calculateAmount(
+                            equipmentSelections, reservation.getStartAt(), reservation.getEndAt());
+
+            confirmedAmount = Math.addExact(roomAmount, equipmentAmount);
+
+        } catch (ArithmeticException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 요금이 허용 범위를 초과했습니다.", e);
+        }
+
+        // 사용자에게 안내된 신청 금액과 확정 시점 요금 비교
+        if (!confirmedAmount.equals(reservation.getTotalAmount())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "예약 요금이 변경되었습니다. 취소한 뒤 다시 예약해 주세요.");
+        }
+
+        // 기존 신청 장비의 단가와 현재 단가 비교
+        Map<Long, Long> originalEquipmentPrices =
+                reservationEquipmentRepository.findAllByReservation_Id(reservation.getId()).stream()
+                        .collect(
+                                Collectors.toMap(
+                                        item -> item.getEquipment().getId(),
+                                        ReservationEquipment::getUnitPricePer30min));
+
+        for (EquipmentSelection selection : equipmentSelections) {
+
+            Long originalPrice = originalEquipmentPrices.get(selection.equipment().getId());
+
+            if (!selection.unitPricePer30min().equals(originalPrice)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "장비 이용 요금이 변경되었습니다. 취소한 뒤 다시 예약해 주세요.");
+            }
+        }
+
+        // 확정 시점의 회원 등급을 저장하여 예약 확정
+        reservation.confirm(now, confirmedGrade);
 
         reservationRepository.flush();
     }
@@ -547,6 +619,34 @@ public class ReservationService {
                 roomId, reservationId, startAt, endAt, OCCUPIED_STATUSES)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 예약된 공간입니다.");
         }
+    }
+
+    // 예약 변경은 기존 및 변경 후 시작까지 모두 24시간 이상 남아야 함
+    private void validateReservationChangeTime(
+            LocalDateTime oldStartAt, LocalDateTime newStartAt, LocalDateTime now) {
+
+        LocalDateTime deadline = now.plusHours(24);
+
+        if (oldStartAt.isBefore(deadline) || newStartAt.isBefore(deadline)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "기존 예약과 변경 후 예약 모두 시작까지 24시간 이상 남아 있어야 합니다.");
+        }
+    }
+
+    // 기존 무료 좌석 예약이 현재 Pro 이용 기간에 확정되었는지 검증
+    private boolean canUpdateProReservation(
+            Member member, Reservation reservation, LocalDateTime now) {
+
+        if (!member.isProActive(now)) {
+            return false;
+        }
+
+        LocalDateTime confirmedAt = reservation.getConfirmedAt();
+
+        return confirmedAt != null
+                && !confirmedAt.isBefore(member.getProStartedAt())
+                && confirmedAt.isBefore(member.getProExpiresAt());
     }
 
     // 예약 요금 계산

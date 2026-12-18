@@ -46,9 +46,13 @@ public class MemberController {
         return MemberResponse.from(member);
     }
 
+    // 회원 등급 전환 및 Pro 이용권 구매
     @Operation(
             summary = "내 등급 변경",
-            description = "BASIC 또는 PRO로 바로 바뀝니다. 이미 한 예약은 예약 당시 등급의 요금을 유지합니다.")
+            description =
+                    "Pro 전환 시 99,000크레딧이 차감되며, "
+                            + "전환일을 포함하여 30일간 이용할 수 있습니다. "
+                            + "Basic 전환 요청 시에도 기존 Pro 종료일까지 혜택이 유지됩니다.")
     @PatchMapping("/me/grade")
     public MemberResponse changeMyGrade(
             @AuthenticationPrincipal CustomUserDetails userDetails,

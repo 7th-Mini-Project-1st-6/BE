@@ -5,7 +5,10 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
+import mini_project_group6.office_space_reservation.domain.credit.repository.CreditTransactionRepository;
+import mini_project_group6.office_space_reservation.domain.credit.service.CreditService;
 import mini_project_group6.office_space_reservation.domain.member.Member;
 import mini_project_group6.office_space_reservation.domain.member.MemberRepository;
 import mini_project_group6.office_space_reservation.domain.payment.entity.Payment;
@@ -19,7 +22,6 @@ import mini_project_group6.office_space_reservation.domain.room.repository.RoomR
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -32,6 +34,8 @@ class ReservationRefundTest {
     private static final Long RESERVATION_ID = 1L;
     private static final long PAYMENT_AMOUNT = 3000L;
     private static final long CREDIT_BALANCE = 7000L;
+    // 운영정책 기준 시간대
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @Mock private ReservationRepository reservationRepository;
     @Mock private RoomRepository roomRepository;
@@ -39,13 +43,28 @@ class ReservationRefundTest {
     @Mock private ReservationEquipmentService reservationEquipmentService;
     @Mock private ReservationEquipmentRepository reservationEquipmentRepository;
     @Mock private PaymentRepository paymentRepository;
+    @Mock private CreditTransactionRepository creditTransactionRepository;
 
-    @InjectMocks private ReservationService reservationService;
+    private ReservationService reservationService;
 
     private Member member;
 
+    // 실제 크레딧 서비스 및 예약 서비스 초기화
     @BeforeEach
     void setUp() {
+
+        CreditService creditService =
+                new CreditService(memberRepository, creditTransactionRepository);
+
+        reservationService =
+                new ReservationService(
+                        reservationRepository,
+                        roomRepository,
+                        memberRepository,
+                        reservationEquipmentService,
+                        reservationEquipmentRepository,
+                        paymentRepository,
+                        creditService);
 
         member = mock(Member.class, CALLS_REAL_METHODS);
         member.restoreCredit(CREDIT_BALANCE);
@@ -73,7 +92,7 @@ class ReservationRefundTest {
 
         Payment payment = new Payment(reservation, PAYMENT_AMOUNT);
 
-        payment.pay(LocalDateTime.now().minusHours(1));
+        payment.pay(LocalDateTime.now(KST).minusHours(1));
 
         when(paymentRepository.findByReservation_IdAndStatus(RESERVATION_ID, PaymentStatus.PAID))
                 .thenReturn(Optional.of(payment));
@@ -88,8 +107,7 @@ class ReservationRefundTest {
         Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
 
         when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
-        when(reservation.getStartAt()).thenReturn(LocalDateTime.now().plusHours(25));
-
+        when(reservation.getEarliestStartAt()).thenReturn(LocalDateTime.now(KST).plusHours(25));
         Payment payment = createPaidPayment(reservation);
 
         reservationService.cancelReservation(MEMBER_ID, RESERVATION_ID);
@@ -100,6 +118,8 @@ class ReservationRefundTest {
         assertNotNull(payment.getRefundedAt());
 
         verify(reservation).cancel(any(LocalDateTime.class));
+
+        verify(creditTransactionRepository).save(any());
     }
 
     // 24시간 미만 남은 유료 예약 취소 시 환불 없음
@@ -109,7 +129,7 @@ class ReservationRefundTest {
         Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
 
         when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
-        when(reservation.getStartAt()).thenReturn(LocalDateTime.now().plusHours(23));
+        when(reservation.getEarliestStartAt()).thenReturn(LocalDateTime.now(KST).plusHours(23));
 
         Payment payment = createPaidPayment(reservation);
 
@@ -121,6 +141,7 @@ class ReservationRefundTest {
         assertNull(payment.getRefundedAt());
 
         verify(reservation).cancel(any(LocalDateTime.class));
+        verify(creditTransactionRepository, never()).save(any());
     }
 
     // 결제 대기 예약 취소 시 크레딧 변동 없음
@@ -262,5 +283,58 @@ class ReservationRefundTest {
         LocalDateTime startAt = now.plusHours(24).minusSeconds(1);
 
         assertFalse(ReservationService.isRefundEligible(startAt, now));
+    }
+
+    // 예약을 뒤로 미뤄도 기존 반환 마감 시각이 지나면 환불 불가
+    @Test
+    void postponedReservationCannotExtendRefundDeadline() {
+
+        Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
+
+        LocalDateTime now = LocalDateTime.now(KST);
+
+        when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
+
+        lenient().when(reservation.getStartAt()).thenReturn(now.plusHours(72));
+
+        when(reservation.getEarliestStartAt()).thenReturn(now.plusHours(23));
+
+        Payment payment = createPaidPayment(reservation);
+
+        reservationService.cancelReservation(MEMBER_ID, RESERVATION_ID);
+
+        assertEquals(CREDIT_BALANCE, member.getCreditBalance());
+        assertEquals(PaymentStatus.PAID, payment.getStatus());
+        assertEquals(0L, payment.getRefundedAmount());
+
+        verify(reservation).cancel(any(LocalDateTime.class));
+
+        verify(creditTransactionRepository, never()).save(any());
+    }
+
+    // 예약을 변경해도 반환 마감 시각 이전이면 전액 환불
+    @Test
+    void changedReservationCanBeRefundedBeforeDeadline() {
+
+        Reservation reservation = createReservation(ReservationStatus.CONFIRMED);
+
+        LocalDateTime now = LocalDateTime.now(KST);
+
+        when(reservation.getTotalAmount()).thenReturn(PAYMENT_AMOUNT);
+
+        lenient().when(reservation.getStartAt()).thenReturn(now.plusHours(72));
+
+        when(reservation.getEarliestStartAt()).thenReturn(now.plusHours(25));
+
+        Payment payment = createPaidPayment(reservation);
+
+        reservationService.cancelReservation(MEMBER_ID, RESERVATION_ID);
+
+        assertEquals(CREDIT_BALANCE + PAYMENT_AMOUNT, member.getCreditBalance());
+
+        assertEquals(PaymentStatus.REFUNDED, payment.getStatus());
+        assertEquals(PAYMENT_AMOUNT, payment.getRefundedAmount());
+
+        verify(creditTransactionRepository).save(any());
     }
 }

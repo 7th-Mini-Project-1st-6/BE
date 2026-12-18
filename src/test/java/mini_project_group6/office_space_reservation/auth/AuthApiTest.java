@@ -260,12 +260,11 @@ class AuthApiTest {
         // given
         String withdrawn = uniqueUsername();
         signup(withdrawn, PASSWORD, withdrawn + "@example.com");
-        jdbcTemplate.update(
-                "update members set status = 'WITHDRAWN' where username = ?", withdrawn);
+        jdbcTemplate.update("update member set status = 'WITHDRAWN' where username = ?", withdrawn);
         String suspended = uniqueUsername();
         signup(suspended, PASSWORD, suspended + "@example.com");
         jdbcTemplate.update(
-                "update members set suspended_until = timestamp '2999-01-01 00:00:00' where username = ?",
+                "update member set suspended_until = timestamp '2999-01-01 00:00:00' where username = ?",
                 suspended);
 
         // when
@@ -359,7 +358,7 @@ class AuthApiTest {
         String username = uniqueUsername();
         signup(username, PASSWORD, username + "@example.com");
         String token = JsonPath.read(body(login(username, PASSWORD)), "$.accessToken");
-        jdbcTemplate.update("update members set status = 'WITHDRAWN' where username = ?", username);
+        jdbcTemplate.update("update member set status = 'WITHDRAWN' where username = ?", username);
 
         // when
         ResultActions result = call("GET", "/api/rooms", token);
@@ -376,7 +375,7 @@ class AuthApiTest {
         String username = uniqueUsername();
         signup(username, PASSWORD, username + "@example.com");
         String token = JsonPath.read(body(login(username, PASSWORD)), "$.accessToken");
-        jdbcTemplate.update("delete from members where username = ?", username);
+        jdbcTemplate.update("delete from member where username = ?", username);
 
         // when
         ResultActions result = call("GET", "/api/rooms", token);
@@ -396,9 +395,9 @@ class AuthApiTest {
 
         // when
         ResultActions asMember = call("DELETE", "/api/equipment/999999", token);
-        jdbcTemplate.update("update members set role = 'ADMIN' where username = ?", username);
+        jdbcTemplate.update("update member set role = 'ADMIN' where username = ?", username);
         ResultActions asAdmin = call("DELETE", "/api/equipment/999999", token);
-        jdbcTemplate.update("update members set role = 'MEMBER' where username = ?", username);
+        jdbcTemplate.update("update member set role = 'MEMBER' where username = ?", username);
         ResultActions asMemberAgain = call("DELETE", "/api/equipment/999999", token);
 
         // then
@@ -455,7 +454,7 @@ class AuthApiTest {
         withdraw(withdrawn);
         String noPhone = uniqueUsername();
         signup(noPhone, PASSWORD, noPhone + "@example.com");
-        jdbcTemplate.update("update members set phone = null where username = ?", noPhone);
+        jdbcTemplate.update("update member set phone = null where username = ?", noPhone);
 
         // when
         List<ResultActions> results =
@@ -519,7 +518,7 @@ class AuthApiTest {
         withdraw(withdrawn);
         String noPhone = uniqueUsername();
         signup(noPhone, PASSWORD, noPhone + "@example.com");
-        jdbcTemplate.update("update members set phone = null where username = ?", noPhone);
+        jdbcTemplate.update("update member set phone = null where username = ?", noPhone);
 
         // when
         List<ResultActions> results =
@@ -611,7 +610,7 @@ class AuthApiTest {
     }
 
     private void withdraw(String username) {
-        jdbcTemplate.update("update members set status = 'WITHDRAWN' where username = ?", username);
+        jdbcTemplate.update("update member set status = 'WITHDRAWN' where username = ?", username);
     }
 
     private static String token(ResultActions result) throws Exception {
@@ -659,6 +658,6 @@ class AuthApiTest {
 
     private String column(String column, String username) {
         return jdbcTemplate.queryForObject(
-                "select " + column + " from members where username = ?", String.class, username);
+                "select " + column + " from member where username = ?", String.class, username);
     }
 }
