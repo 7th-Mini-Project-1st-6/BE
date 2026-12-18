@@ -10,11 +10,16 @@ import lombok.RequiredArgsConstructor;
 import mini_project_group6.office_space_reservation.domain.reservation.entity.ReservationStatus;
 import mini_project_group6.office_space_reservation.domain.reservation.repository.ReservationRepository;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomCreateRequest;
+import mini_project_group6.office_space_reservation.domain.room.dto.RoomPageResponse;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomResponse;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.room.entity.Room;
 import mini_project_group6.office_space_reservation.domain.room.entity.RoomType;
 import mini_project_group6.office_space_reservation.domain.room.repository.RoomRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class RoomService {
 
+    private static final int MAX_PAGE_SIZE = 100;
     private final RoomRepository roomRepository;
     private final ReservationRepository reservationRepository;
 
@@ -103,6 +109,18 @@ public class RoomService {
         return roomRepository.findAllByIsActiveTrue().stream().map(this::toResponse).toList();
     }
 
+    // 회의실 목록 페이징 조회
+    @Transactional(readOnly = true)
+    public RoomPageResponse getRooms(int page, int size) {
+
+        Pageable pageable = createPageable(page, size);
+
+        Page<RoomResponse> result =
+                roomRepository.findAllByIsActiveTrue(pageable).map(this::toResponse);
+
+        return new RoomPageResponse(result);
+    }
+
     // 가용 회의실 목록 조회
     @Transactional(readOnly = true)
     public List<RoomResponse> getAvailableRooms(
@@ -126,6 +144,32 @@ public class RoomService {
                 .filter(room -> room.getRoomType() == RoomType.SEAT || durationMinutes <= 300)
                 .map(this::toResponse)
                 .toList();
+    }
+
+    // 가용 회의실 목록 페이징 조회
+    @Transactional(readOnly = true)
+    public RoomPageResponse getAvailableRooms(
+            LocalDateTime startAt, LocalDateTime endAt, Integer headCount, int page, int size) {
+
+        validateSearchCondition(startAt, endAt, headCount);
+
+        Pageable pageable = createPageable(page, size);
+
+        long durationMinutes = Duration.between(startAt, endAt).toMinutes();
+
+        Page<RoomResponse> result =
+                roomRepository
+                        .findAvailableRooms(
+                                startAt,
+                                endAt,
+                                headCount,
+                                durationMinutes,
+                                RoomType.SEAT,
+                                List.of(ReservationStatus.CONFIRMED, ReservationStatus.CHECKED_IN),
+                                pageable)
+                        .map(this::toResponse);
+
+        return new RoomPageResponse(result);
     }
 
     // 가용 회의실 검색 조건 검증
@@ -187,6 +231,20 @@ public class RoomService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "1인 좌석의 수용 인원은 반드시 1명이어야 합니다.");
         }
+    }
+
+    // 페이징 조건 검증 및 생성
+    private Pageable createPageable(int page, int size) {
+
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 번호는 0 이상이어야 합니다.");
+        }
+
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 크기는 1 이상 100 이하여야 합니다.");
+        }
+
+        return PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
     }
 
     // Room Entity → Response DTO

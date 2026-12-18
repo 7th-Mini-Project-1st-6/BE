@@ -5,9 +5,9 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDateTime;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomCreateRequest;
+import mini_project_group6.office_space_reservation.domain.room.dto.RoomPageResponse;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomResponse;
 import mini_project_group6.office_space_reservation.domain.room.dto.RoomUpdateRequest;
 import mini_project_group6.office_space_reservation.domain.room.service.RoomService;
@@ -21,11 +21,13 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/rooms")
 @RequiredArgsConstructor
 public class RoomController {
+
     private final RoomService roomService;
 
     @Operation(summary = "회의실 등록")
     @PostMapping
     public ResponseEntity<RoomResponse> createRoom(@Valid @RequestBody RoomCreateRequest request) {
+
         return ResponseEntity.status(HttpStatus.CREATED).body(roomService.createRoom(request));
     }
 
@@ -45,25 +47,32 @@ public class RoomController {
         return ResponseEntity.noContent().build();
     }
 
-    @SecurityRequirements // 로그인 없이 쓸 수 있어 Swagger에서 토큰 없이 호출한다.
-    @Operation(summary = "회의실 목록 조회", description = "삭제한 회의실은 제외합니다.")
+    @SecurityRequirements
+    @Operation(summary = "회의실 목록 조회", description = "삭제한 회의실을 제외하고 페이징하여 조회합니다. 페이지 번호는 0부터 시작합니다.")
     @GetMapping
-    public ResponseEntity<List<RoomResponse>> getRooms() {
+    public ResponseEntity<RoomPageResponse> getRooms(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "9") int size) {
 
-        return ResponseEntity.ok(roomService.getRooms());
+        return ResponseEntity.ok(roomService.getRooms(page, size));
     }
 
-    @SecurityRequirements // 로그인 없이 쓸 수 있어 Swagger에서 토큰 없이 호출한다.
+    @SecurityRequirements
     @Operation(
             summary = "빈 회의실 검색",
             description =
-                    "startAt부터 endAt까지 확정·입실 예약과 겹치지 않고, 수용 인원이 headCount 이상인 회의실을 조회합니다. 회의실(좌석 제외)은 5시간 이하만 검색됩니다.")
+                    "startAt부터 endAt까지 확정·입실 예약과 겹치지 않고, "
+                            + "수용 인원이 headCount 이상인 회의실을 페이징하여 조회합니다. "
+                            + "회의실(좌석 제외)은 5시간 이하만 검색됩니다.")
     @GetMapping("/available")
-    public ResponseEntity<List<RoomResponse>> getAvailableRooms(
+    public ResponseEntity<RoomPageResponse> getAvailableRooms(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startAt,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endAt,
-            @RequestParam Integer headCount) {
+            @RequestParam Integer headCount,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "9") int size) {
 
-        return ResponseEntity.ok(roomService.getAvailableRooms(startAt, endAt, headCount));
+        return ResponseEntity.ok(
+                roomService.getAvailableRooms(startAt, endAt, headCount, page, size));
     }
 }
